@@ -5,6 +5,7 @@ use macroquad::texture::{Texture2D, load_texture};
 /// Ressources (images et sons)
 pub struct Assets {
     pub intro_music: Sound,
+    pub game_music: Sound,
     pub frog_font: Font,
     pub comic_font: Font,
     pub intro_background: Texture2D,
@@ -23,6 +24,10 @@ impl Assets {
             .await
             .unwrap();
 
+        let game_music = load_sound("./assets/emmraan-rise-of-the-zombies-253760.ogg")
+            .await
+            .unwrap();
+
         let frog_font = load_ttf_font("./assets/SuperFrog-Yqy1q.ttf").await.unwrap();
         let comic_font = load_ttf_font("./assets/SuperComic-qZg62.ttf")
             .await
@@ -38,6 +43,7 @@ impl Assets {
 
         Self {
             intro_music,
+            game_music,
             frog_font,
             comic_font,
             intro_background,
