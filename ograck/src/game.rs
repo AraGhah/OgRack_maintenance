@@ -30,6 +30,14 @@ pub enum HostJoinFocus {
     Join,
 }
 
+///Etat de joueur 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum WalkingState {
+    None,
+    Human,
+    Zombie,
+}
+
 /// Vitesses de déplacement du personnage
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum MovementSpeed {

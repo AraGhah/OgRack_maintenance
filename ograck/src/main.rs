@@ -19,6 +19,9 @@ use assets::Assets;
 use game::Game;
 use game::Input;
 
+use crate::game::GameState::Playing;
+use crate::game::{WalkingState};
+
 fn window_conf() -> Conf {
     Conf {
         window_title: "ograCk!".to_owned(),
@@ -41,6 +44,8 @@ async fn main() {
         },
     );
     let mut intro_music_playing = true;
+    //memoriser l etat de mouvment
+    let mut walking_state = WalkingState::None;
 
     loop {
         clear_background(BLACK);
@@ -50,7 +55,14 @@ async fn main() {
             break;
         }
 
+        //memoriser la position avant son changement
+        let previous_position = game.position;
         game.update(&input);
+        let in_movement = game.get_state() == Playing && game.position != previous_position;
+
+        //appel de la methode
+        moving_sound_effects(&game, &assets, in_movement, &mut walking_state);
+
         if intro_music_playing && game.get_state() == game::GameState::Playing {
             stop_sound(&assets.intro_music);
             intro_music_playing = false;
@@ -78,5 +90,51 @@ fn lire_entrees() -> Input {
         character: get_char_pressed(),
 
         escape: is_key_pressed(KeyCode::Escape),
+    }
+}
+fn moving_sound_effects(
+    game: &Game,
+    assets: &Assets,
+    in_movement: bool,
+    walking_state: &mut WalkingState,
+) {
+    let mut new_state = WalkingState::None;
+    //choisir le nouveau etat
+    if game.get_state() == Playing && in_movement {
+        if game.is_zombie {
+            new_state = WalkingState::Zombie;
+        } else {
+            new_state = WalkingState::Human;
+        }
+    }
+
+    //changer le son seulement quand letat change
+    if new_state != *walking_state {
+        //Arreter le son
+        match *walking_state {
+            WalkingState::Human => stop_sound(&assets.human_footsteps_sound),
+            WalkingState::Zombie => stop_sound(&assets.zombie_groaning_sound),
+            WalkingState::None => {}
+        }
+
+        //Jouer le son des pas
+        match new_state {
+            WalkingState::Human => play_sound(
+                &assets.human_footsteps_sound,
+                PlaySoundParams {
+                    looped: true,
+                    volume: 1.0,
+                },
+            ),
+            WalkingState::Zombie => play_sound(
+                &assets.zombie_groaning_sound,
+                PlaySoundParams {
+                    looped: true,
+                    volume: 1.0,
+                },
+            ),
+            WalkingState::None => {}
+        }
+        *walking_state = new_state;
     }
 }
