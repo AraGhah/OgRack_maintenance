@@ -20,7 +20,7 @@ use game::Game;
 use game::Input;
 
 use crate::game::GameState::Playing;
-use crate::game::{WalkingState};
+use crate::game::WalkingState;
 
 fn window_conf() -> Conf {
     Conf {
@@ -92,22 +92,30 @@ fn lire_entrees() -> Input {
         escape: is_key_pressed(KeyCode::Escape),
     }
 }
+
+///determiner letat de mouvement du joueur
+fn determine_walking_state(
+    game_state: game::GameState,
+    in_movement: bool,
+    is_zombie: bool,
+) -> WalkingState {
+    if !in_movement {
+        WalkingState::None
+    } else if is_zombie {
+        WalkingState::Zombie
+    } else {
+        WalkingState::Human
+    }
+}
+
+///commencer les sound effects selon son etat
 fn moving_sound_effects(
     game: &Game,
     assets: &Assets,
     in_movement: bool,
     walking_state: &mut WalkingState,
 ) {
-    let mut new_state = WalkingState::None;
-    //choisir le nouveau etat
-    if game.get_state() == Playing && in_movement {
-        if game.is_zombie {
-            new_state = WalkingState::Zombie;
-        } else {
-            new_state = WalkingState::Human;
-        }
-    }
-
+    let new_state = determine_walking_state(game.get_state(), in_movement, game.is_zombie);
     //changer le son seulement quand letat change
     if new_state != *walking_state {
         //Arreter le son
@@ -136,5 +144,29 @@ fn moving_sound_effects(
             WalkingState::None => {}
         }
         *walking_state = new_state;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    //human
+    #[test]
+    fn test_moving_human() {
+        let resultat = determine_walking_state(Playing, true, false);
+        assert_eq!(resultat, WalkingState::Human);
+    }
+    //zombie
+    #[test]
+    fn test_moving_zombie() {
+        let resultat = determine_walking_state(Playing, true, true);
+        assert_eq!(resultat, WalkingState::Zombie);
+    }
+
+    //joueur immobile
+    #[test]
+    fn test_no_movement() {
+        let resultat = determine_walking_state(Playing, false, false);
+        assert_eq!(resultat, WalkingState::None);
     }
 }

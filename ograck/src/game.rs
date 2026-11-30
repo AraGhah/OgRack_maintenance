@@ -31,7 +31,7 @@ pub enum HostJoinFocus {
 }
 
 ///Etat de joueur 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WalkingState {
     None,
     Human,
