@@ -9,8 +9,8 @@ use macroquad::texture::{DrawTextureParams, draw_texture_ex};
 use macroquad::time::get_time;
 use macroquad::window::{screen_height, screen_width};
 
-/// Dessine la scène courante 
-/// 
+/// Dessine la scène courante
+///
 /// L'affichage dépend de l'état du jeu et utilise les ressources fournies
 /// comme argument.
 pub fn draw(game: &Game, assets: &Assets) {
@@ -81,7 +81,12 @@ fn draw_intro(game: &Game, assets: &Assets) {
 
     let fade_color = Color::new(1.0, 1.0, 1.0, alpha);
 
-    let insert_dims = measure_text("Appuyer sur ENTER pour jouer", Some(&assets.comic_font), 20, 1.0);
+    let insert_dims = measure_text(
+        "Appuyer sur ENTER pour jouer",
+        Some(&assets.comic_font),
+        20,
+        1.0,
+    );
 
     draw_text_with_outline(
         "Appuyer sur ENTER pour jouer",
@@ -155,7 +160,7 @@ fn draw_host_join(game: &Game, assets: &Assets) {
 
     if let Some(error) = &game.connection_error {
         let error_dims = measure_text(error, Some(&assets.comic_font), 18, 1.0);
-        
+
         draw_text_with_outline(
             error,
             (screen_width() - error_dims.width) / 2.0,
@@ -277,6 +282,7 @@ fn draw_lobby(game: &Game, assets: &Assets) {
     };
 
     let address_label_dims = measure_text(address_label, Some(&assets.comic_font), 15, 1.0);
+    let ip_dims = measure_text("255.255.255.255", Some(&assets.comic_font), 25, 1.0);
 
     draw_text_with_outline(
         address_label,
@@ -286,6 +292,29 @@ fn draw_lobby(game: &Game, assets: &Assets) {
         15,
         WHITE,
     );
+
+    if !game.is_host && game.client.is_none() {
+        draw_rounded_filled_rectangle(
+            80.0 - 10.0,
+            screen_height() / 6.0 - 25.0,
+            ip_dims.width + 30.0,
+            35.0,
+            8.0,
+            ORANGE,
+        );
+        let text_dims = measure_text(&game.input_ip, Some(&assets.comic_font), 25, 1.0);
+        let alpha = (get_time() * 4.0).sin() as f32 * 0.5 + 0.5;
+        let fade_color = Color::new(1.0, 1.0, 1.0, alpha);
+
+        draw_text_with_outline(
+            "|",
+            80.0 + text_dims.width + 3.0,
+            screen_height() / 6.0,
+            &assets.comic_font,
+            25,
+            fade_color,
+        ); // Copie du code du prof pour faire un curseur clignotant (appuyer sur entrer)
+    }
 
     draw_text_with_outline(
         if game.is_host {
@@ -364,7 +393,7 @@ fn draw_lobby(game: &Game, assets: &Assets) {
     if game.is_host {
         let all_ready = !game.lobby_players.is_empty()
             && game.lobby_players.values().all(|player| player.is_ready);
-        
+
         draw_text_with_outline(
             if all_ready {
                 "SPACE : lancer la partie"

@@ -66,7 +66,16 @@ async fn main() {
         if intro_music_playing && game.get_state() == game::GameState::Playing {
             stop_sound(&assets.intro_music);
             intro_music_playing = false;
+
+            play_sound(
+                &assets.game_music,
+                PlaySoundParams {
+                    looped: true,
+                    volume: 1.0,
+                },
+            );
         }
+
         renderer::draw(&game, &assets);
 
         next_frame().await;
