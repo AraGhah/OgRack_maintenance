@@ -1,6 +1,7 @@
 use crate::assets::Assets;
 use crate::game::{Game, GameState, HostJoinFocus};
 
+use crate::board::Board;
 use macroquad::color::{BLACK, Color, DARKGRAY, LIGHTGRAY, ORANGE, PINK, RED, SKYBLUE, WHITE};
 use macroquad::math::vec2;
 use macroquad::shapes::{draw_circle, draw_rectangle};
@@ -409,6 +410,51 @@ fn draw_lobby(game: &Game, assets: &Assets) {
     }
 }
 
+fn calculer_luminosite(game: &Game, board: &Board, x: usize, y: usize) -> f32 {
+    let delta_x = x as f32 - game.position[0].round();
+    let delta_y = y as f32 - game.position[1].round();
+    let distance = (delta_x * delta_x + delta_y * delta_y).sqrt(); // code du prof
+
+    let direction_x = game.direction.0 as f32;
+    let direction_y = game.direction.1 as f32;
+
+    let direction_longueur = (direction_x * direction_x + direction_y * direction_y).sqrt();
+
+    let produit_scalaire = delta_x * direction_x + delta_y * direction_y; // produit scalaire utiliser pour verifier si le joueur est devant ou derrière la tuile
+    let est_devant = produit_scalaire >= distance * direction_longueur * 0.7071; // limite la vision a 90 degrés devant le joueur
+
+    let mut obstacle = false;
+
+    if !game.is_zombie && est_devant && distance <= 8.0 {
+        // eu recours a l'IA pour cette partie
+        let etapes = (distance * 4.0).ceil() as usize;
+
+        for i in 1..etapes {
+            let progression = i as f32 / etapes as f32;
+
+            let case_x = (game.position[0].round() + delta_x * progression).round() as usize;
+            let case_y = (game.position[1].round() + delta_y * progression).round() as usize;
+
+            if (case_x, case_y) != (x, y) {
+                if board.is_obstacle(case_x, case_y) == Some(true) {
+                    obstacle = true;
+                    break;
+                }
+            }
+        }
+    }
+
+    let luminosite = if game.is_zombie {
+        1.0
+    } else if distance <= 8.0 && est_devant && !obstacle {
+        ((8.0 - distance) / 7.0).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+
+    return luminosite;
+}
+
 /// Dessine la scène d'action
 fn draw_playing(game: &Game, assets: &Assets) {
     if let Some(board) = &game.board {
@@ -420,11 +466,13 @@ fn draw_playing(game: &Game, assets: &Assets) {
                     None => continue,
                 };
 
+                let luminosite = calculer_luminosite(game, board, x, y);
+
                 draw_texture_ex(
                     texture,
                     x as f32 * crate::game::TILE_SIZE as f32,
                     y as f32 * crate::game::TILE_SIZE as f32,
-                    WHITE,
+                    Color::new(luminosite, luminosite, luminosite, 1.0),
                     DrawTextureParams {
                         dest_size: Some(vec2(
                             crate::game::TILE_SIZE as f32,
@@ -468,6 +516,12 @@ fn draw_playing(game: &Game, assets: &Assets) {
                 continue;
             }
 
+            let luminosite = calculer_luminosite(game, board, *x, *y);
+
+            if luminosite == 0.0 {
+                continue;
+            }
+
             let texture = if game
                 .other_player_zombie_states
                 .get(id)
@@ -483,7 +537,7 @@ fn draw_playing(game: &Game, assets: &Assets) {
                 texture,
                 *x as f32 * crate::game::TILE_SIZE as f32,
                 *y as f32 * crate::game::TILE_SIZE as f32,
-                WHITE,
+                Color::new(luminosite, luminosite, luminosite, 1.0),
                 DrawTextureParams {
                     dest_size: Some(vec2(
                         crate::game::TILE_SIZE as f32,

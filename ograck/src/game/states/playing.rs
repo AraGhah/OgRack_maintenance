@@ -76,6 +76,10 @@ pub fn update(game: &mut Game, input: &Input) {
                     axis_direction(input.down, input.up),
                 );
 
+                if direction != (0, 0) {
+                    game.direction = (direction.0 as i32, direction.1 as i32);
+                }
+
                 game.movement_target = adjacent_empty_tile(board, game.position, direction);
 
                 if game.movement_target.is_none() && direction.0 != 0 && direction.1 != 0 {
