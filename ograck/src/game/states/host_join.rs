@@ -20,7 +20,7 @@ pub fn update(game: &mut Game, input: &Input) {
             edited = true;
         }
 
-        if input.backspace {
+        if input.backspace_repeat {
             edited |= game.my_id.pop().is_some();
         }
     }
@@ -40,7 +40,7 @@ pub fn update(game: &mut Game, input: &Input) {
         if game.is_host {
             game.host_ip = crate::client::get_local_ip().expect("Failed to retrieve local IP");
         }
-        
+
         game.connection_error = None;
         game.set_state(GameState::Lobby);
     }

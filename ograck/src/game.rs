@@ -30,7 +30,7 @@ pub enum HostJoinFocus {
     Join,
 }
 
-///Etat de joueur 
+///Etat de joueur
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WalkingState {
     None,
@@ -161,6 +161,8 @@ pub struct Input {
     pub down: bool,
     pub ready: bool,
     pub backspace: bool,
+    // Pour la tâche C5, devient vrai aux images où la touche retour maintenu doit effacer un caractere
+    pub backspace_repeat: bool,
     pub tab: bool,
     pub character: Option<char>,
     pub escape: bool,
