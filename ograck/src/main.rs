@@ -16,7 +16,7 @@ use crate::game::WalkingState::{self};
 use assets::Assets;
 use game::Game;
 use game::Input;
-use macroquad::audio::{PlaySoundParams, play_sound, stop_sound};
+use macroquad::audio::{PlaySoundParams, play_sound, set_sound_volume, stop_sound};
 use macroquad::color::BLACK;
 use macroquad::input::{KeyCode, get_char_pressed, is_key_down, is_key_pressed};
 use macroquad::main as macroquad_main;
@@ -50,6 +50,7 @@ async fn main() {
     let mut intro_music_playing = true;
     //memoriser l etat de mouvment
     let mut walking_state = WalkingState::None;
+    let mut zombie_sound_playing = false;
 
     loop {
         clear_background(BLACK);
@@ -65,7 +66,28 @@ async fn main() {
         let in_movement = game.get_state() == Playing && game.position != previous_position;
 
         //calculer le volume
-        let _volume = zombie_volume(&game);
+        let volume = zombie_volume(&game);
+
+
+        if volume > 0.0 {
+            if !zombie_sound_playing {
+                play_sound(
+                    &assets.zombie_groaning_sound,
+                    PlaySoundParams {
+                        looped: true,
+                        volume,
+                    },
+                );
+
+                zombie_sound_playing = true;
+            } else {
+                set_sound_volume(&assets.zombie_groaning_sound, volume);
+            }
+        } else if zombie_sound_playing {
+            stop_sound(&assets.zombie_groaning_sound);
+            zombie_sound_playing = false;
+        }
+
 
         //appel de la methode
         moving_sound_effects(&game, &assets, in_movement, &mut walking_state);
@@ -128,7 +150,7 @@ fn moving_sound_effects(
         //Arreter le son
         match *walking_state {
             WalkingState::Human => stop_sound(&assets.human_footsteps_sound),
-            WalkingState::Zombie => stop_sound(&assets.zombie_groaning_sound),
+            WalkingState::Zombie => {}
             WalkingState::None => {}
         }
 
@@ -141,13 +163,7 @@ fn moving_sound_effects(
                     volume: 1.0,
                 },
             ),
-            WalkingState::Zombie => play_sound(
-                &assets.zombie_groaning_sound,
-                PlaySoundParams {
-                    looped: true,
-                    volume: 1.0,
-                },
-            ),
+            WalkingState::Zombie => {}
             WalkingState::None => {}
         }
         *walking_state = new_state;
@@ -165,10 +181,10 @@ fn volume_according_to_distance(distance: f32) -> f32 {
 
 //calculer la distance entre le joueur et le zombie pour ajuster le volume du son
 fn calculate_distance(human_pos: Vec2, zombie_pos: Vec2) -> f32 {
-    let differenceX = human_pos.x - zombie_pos.x;
-    let differenceY = human_pos.y - zombie_pos.y;
+    let difference_x = human_pos.x - zombie_pos.x;
+    let difference_y = human_pos.y - zombie_pos.y;
 
-    let distance = (differenceX.powi(2) + differenceY.powi(2)).sqrt();
+    let distance = (difference_x.powi(2) + difference_y.powi(2)).sqrt();
     volume_according_to_distance(distance)
 }
 
