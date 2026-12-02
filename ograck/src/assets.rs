@@ -5,7 +5,6 @@ use macroquad::texture::{Texture2D, load_texture};
 /// Ressources (images et sons)
 pub struct Assets {
     pub intro_music: Sound,
-    pub game_music: Sound,
     pub frog_font: Font,
     pub comic_font: Font,
     pub intro_background: Texture2D,
@@ -23,10 +22,6 @@ impl Assets {
     /// Charge les ressources (images et sons) utilisées par le jeu
     pub async fn load() -> Self {
         let intro_music = load_sound("./assets/abydos_music-60s-garage-rock-loop-1-238513.ogg")
-            .await
-            .unwrap();
-
-        let game_music = load_sound("./assets/emmraan-rise-of-the-zombies-253760.ogg")
             .await
             .unwrap();
 
@@ -49,7 +44,6 @@ impl Assets {
 
         Self {
             intro_music,
-            game_music,
             frog_font,
             comic_font,
             intro_background,
