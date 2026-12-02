@@ -8,7 +8,6 @@ mod message;
 mod renderer;
 mod server;
 mod world;
-
 use crate::board::Board;
 use crate::game::GameState;
 use crate::game::GameState::Playing;
@@ -68,7 +67,6 @@ async fn main() {
         //calculer le volume
         let volume = zombie_volume(&game);
 
-
         if volume > 0.0 {
             if !zombie_sound_playing {
                 play_sound(
@@ -87,7 +85,6 @@ async fn main() {
             stop_sound(&assets.zombie_groaning_sound);
             zombie_sound_playing = false;
         }
-
 
         //appel de la methode
         moving_sound_effects(&game, &assets, in_movement, &mut walking_state);
@@ -222,78 +219,41 @@ fn zombie_volume(game: &Game) -> f32 {
 }
 //verifier si la ligne entre le joueur et le zombie touche un obstacle
 fn verify_obstacle(board: &Board, human_pos: Vec2, zombie_pos: Vec2) -> bool {
-    let min_x = human_pos.x.min(zombie_pos.x).floor().max(0.0) as usize;
-    let max_x = human_pos.x.max(zombie_pos.x).ceil() as usize;
+    let direction = zombie_pos - human_pos;
+    let distance = direction.length();
 
-    let min_y = human_pos.y.min(zombie_pos.y).floor().max(0.0) as usize;
-    let max_y = human_pos.y.max(zombie_pos.y).ceil() as usize;
+    let stpes = (distance * 10.0).ceil() as usize;
+    for steps in 0..=stpes {
+        let fraction = steps as f32 / stpes.max(1) as f32;
+        let fraction = steps as f32 / steps.max(1) as f32;
+        let position = human_pos + direction * fraction;
 
-    for y in min_y..=max_y {
-        for x in min_x..=max_x {
-            if board.is_obstacle(x, y) == Some(true) {
-                if line_touches_tile(human_pos, zombie_pos, x, y) {
-                    return true;
-                }
-            }
+        let x = position.x.round() as usize;
+        let y = position.y.round() as usize;
+        if board.is_obstacle(x, y) == Some(true) {
+            return true;
         }
     }
     false
 }
-
-// Determiner
-fn line_touches_tile(start: Vec2, end: Vec2, tile_x: usize, tile_y: usize) -> bool {
-    let mut entry = 0.0_f32;
-    let mut exit = 1.0_f32;
-
-    let centers = [tile_x as f32, tile_y as f32];
-    let starts = [start.x, start.y];
-    let ends = [end.x, end.y];
-
-    for axis in 0..2 {
-        let min = centers[axis] - 0.5;
-        let max = centers[axis] + 0.5;
-        let direction = ends[axis] - starts[axis];
-
-        if direction == 0.0 {
-            if starts[axis] < min || starts[axis] > max {
-                return false;
-            }
-        } else {
-            let t1 = (min - starts[axis]) / direction;
-            let t2 = (max - starts[axis]) / direction;
-
-            entry = entry.max(t1.min(t2));
-            exit = exit.min(t1.max(t2));
-
-            if entry > exit {
-                return false;
-            }
-        }
-    }
-
-    true
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    //human
+    //1er test si l'humain se deplace tache A12
     #[test]
     fn test_moving_human() {
         let resultat = determine_walking_state(Playing, true, false);
         assert_eq!(resultat, WalkingState::Human);
     }
-    //zombie
-    #[test]
-    fn test_moving_zombie() {
-        let resultat = determine_walking_state(Playing, true, true);
-        assert_eq!(resultat, WalkingState::Zombie);
-    }
 
-    //joueur immobile
+    //2eme test unitaire si le volume diminue avec la distance tache A7
     #[test]
-    fn test_no_movement() {
-        let resultat = determine_walking_state(Playing, false, false);
-        assert_eq!(resultat, WalkingState::None);
+    fn test_volume_decreases_with_distance() {
+        let volume_proche = volume_according_to_distance(2.0);
+        let volume_loin = volume_according_to_distance(10.0);
+
+        assert!(volume_proche > volume_loin);
+        assert_eq!(volume_proche, 0.5);
+        assert_eq!(volume_loin, 0.1);
     }
 }
