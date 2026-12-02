@@ -36,6 +36,9 @@ fn window_conf() -> Conf {
 #[macroquad_main(window_conf)]
 async fn main() {
     let assets = Assets::load().await;
+    
+    //Initialiser le logger pour afficher les messages de debug
+    env_logger::init();
     let mut game = Game::new();
     play_sound(
         &assets.intro_music,

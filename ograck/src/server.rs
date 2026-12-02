@@ -100,14 +100,14 @@ impl Server {
     }
 
     /// Récupère un message reçu d'un client
-    /// 
+    ///
     /// Cette méthode est non-bloquante et retourne Ok(None) s'il n'y a pas de message.
     pub fn receive(&self) -> io::Result<Option<Message>> {
         let received_messages = self
             .received_messages
             .lock()
             .map_err(|_| io::Error::other("Server receive lock is poisoned"))?;
-        
+
         match received_messages.try_recv() {
             Ok(message) => Ok(Some(message)),
             Err(TryRecvError::Empty) => Ok(None),
@@ -151,7 +151,13 @@ fn run(
                         if client_id == &excluded_client_id {
                             continue;
                         }
-
+                        //log envoi a chaqun sauf le client
+                        log::debug!(
+                            "destinataire {:?}, son adresse {} et contenue de message {}",
+                            client_id,
+                            client.address,
+                            String::from_utf8_lossy(&bytes)
+                        );
                         if let Err(error) = socket.send_to(&bytes, client.address) {
                             eprintln!(
                                 "Échec de communication avec le client {}: {error}",
@@ -162,6 +168,12 @@ fn run(
                 }
                 Ok(ServerCommand::SendToOne(client_id, bytes)) => {
                     prune_expired_clients(&mut clients);
+                    //log envoi a un seul client
+                    log::debug!(
+                        "destinataire {:?} et contenue de message {}",
+                        client_id,
+                        String::from_utf8_lossy(&bytes)
+                    );
                     if let Some(client) = clients.get(&client_id)
                         && let Err(error) = socket.send_to(&bytes, client.address)
                     {
@@ -178,9 +190,18 @@ fn run(
 
         match socket.recv_from(&mut buffer) {
             Ok((amount, address)) => {
+                //log recuperer les paquets
+                log::debug!(
+                    "la reponse recue {:?}, nombre d'octets {:?} et l'adresse de l'expediteur {}",
+                    String::from_utf8_lossy(&buffer[..amount]),
+                    amount,
+                    address
+                );
                 if let Some(message) = Message::deserialize(&buffer[..amount]) {
                     match message {
                         Message::NETKeepAlive { id } => {
+                            //log si le client est toujours actif
+                            log::debug!("Le serveur recoit le keep-alive de {}", id);
                             clients.insert(
                                 id,
                                 ClientInfo {
