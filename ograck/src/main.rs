@@ -12,11 +12,11 @@ mod world;
 use crate::board::Board;
 use crate::game::GameState;
 use crate::game::GameState::Playing;
-use crate::game::WalkingState::{self, Human};
+use crate::game::WalkingState::{self};
 use assets::Assets;
 use game::Game;
 use game::Input;
-use macroquad::audio::{PlaySoundParams, play_sound, set_sound_volume, stop_sound};
+use macroquad::audio::{PlaySoundParams, play_sound, stop_sound};
 use macroquad::color::BLACK;
 use macroquad::input::{KeyCode, get_char_pressed, is_key_down, is_key_pressed};
 use macroquad::main as macroquad_main;
@@ -65,7 +65,7 @@ async fn main() {
         let in_movement = game.get_state() == Playing && game.position != previous_position;
 
         //calculer le volume
-        let volume = zombie_volume(&game);
+        let _volume = zombie_volume(&game);
 
         //appel de la methode
         moving_sound_effects(&game, &assets, in_movement, &mut walking_state);
