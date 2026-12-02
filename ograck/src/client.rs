@@ -28,7 +28,7 @@ use std::time::{Duration, Instant};
 ///    │               │-----------------│               │
 ///    └───────────────┘                 └───────────────┘
 ///
-use std::{io, string};
+use std::io;
 
 const CLIENT_TICK: Duration = Duration::from_millis(100);
 const CLIENT_ID_TIMEOUT: Duration = Duration::from_secs(5);
