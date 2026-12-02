@@ -9,19 +9,19 @@ mod renderer;
 mod server;
 mod world;
 
-use macroquad::audio::{PlaySoundParams, play_sound, stop_sound};
-use macroquad::color::BLACK;
-use macroquad::input::{KeyCode, get_char_pressed, is_key_down, is_key_pressed};
-use macroquad::main as macroquad_main;
-use macroquad::window::{Conf, clear_background, next_frame};
-
+use crate::board::Board;
+use crate::game::GameState;
+use crate::game::GameState::Playing;
+use crate::game::WalkingState::{self, Human};
 use assets::Assets;
 use game::Game;
 use game::Input;
-
-use crate::game::GameState;
-use crate::game::GameState::Playing;
-use crate::game::WalkingState;
+use macroquad::audio::{PlaySoundParams, play_sound, set_sound_volume, stop_sound};
+use macroquad::color::BLACK;
+use macroquad::input::{KeyCode, get_char_pressed, is_key_down, is_key_pressed};
+use macroquad::main as macroquad_main;
+use macroquad::math::Vec2;
+use macroquad::window::{Conf, clear_background, next_frame};
 
 fn window_conf() -> Conf {
     Conf {
@@ -36,7 +36,7 @@ fn window_conf() -> Conf {
 #[macroquad_main(window_conf)]
 async fn main() {
     let assets = Assets::load().await;
-    
+
     //Initialiser le logger pour afficher les messages de debug
     env_logger::init();
     let mut game = Game::new();
@@ -63,6 +63,9 @@ async fn main() {
         let previous_position = game.position;
         game.update(&input);
         let in_movement = game.get_state() == Playing && game.position != previous_position;
+
+        //calculer le volume
+        let volume = zombie_volume(&game);
 
         //appel de la methode
         moving_sound_effects(&game, &assets, in_movement, &mut walking_state);
@@ -149,6 +152,110 @@ fn moving_sound_effects(
         }
         *walking_state = new_state;
     }
+}
+
+//calculer le volume du son selon la distance entre le joueur et le zombie
+fn volume_according_to_distance(distance: f32) -> f32 {
+    if distance > 15.0 {
+        0.0
+    } else {
+        1.0 / distance.max(1.0)
+    }
+}
+
+//calculer la distance entre le joueur et le zombie pour ajuster le volume du son
+fn calculate_distance(human_pos: Vec2, zombie_pos: Vec2) -> f32 {
+    let differenceX = human_pos.x - zombie_pos.x;
+    let differenceY = human_pos.y - zombie_pos.y;
+
+    let distance = (differenceX.powi(2) + differenceY.powi(2)).sqrt();
+    volume_according_to_distance(distance)
+}
+
+//trouver les zombies dans le jeu et retourner leurs positions en tant que vecteurs 2D
+fn find_zombies(game: &Game) -> Vec<Vec2> {
+    game.other_players
+        .iter()
+        .filter(|player| {
+            game.other_player_zombie_states
+                .get(player.0)
+                .map(|etat| *etat)
+                .unwrap_or(false)
+        })
+        .map(|(_id, position)| Vec2::new(position.0 as f32, position.1 as f32))
+        .collect()
+}
+//conertir sa position en vecteur 2D et calculer le volume du son pour chaque zombie
+fn zombie_volume(game: &Game) -> f32 {
+    let human_pos = Vec2::new(game.position[0], game.position[1]);
+    let mut volume_max = 0.0_f32;
+
+    if let Some(board) = &game.board {
+        for zombie_pos in find_zombies(game) {
+            let volume = if verify_obstacle(board, human_pos, zombie_pos) {
+                0.0
+            } else {
+                calculate_distance(human_pos, zombie_pos)
+            };
+
+            volume_max = volume_max.max(volume);
+        }
+    }
+
+    volume_max
+}
+//verifier si la ligne entre le joueur et le zombie touche un obstacle
+fn verify_obstacle(board: &Board, human_pos: Vec2, zombie_pos: Vec2) -> bool {
+    let min_x = human_pos.x.min(zombie_pos.x).floor().max(0.0) as usize;
+    let max_x = human_pos.x.max(zombie_pos.x).ceil() as usize;
+
+    let min_y = human_pos.y.min(zombie_pos.y).floor().max(0.0) as usize;
+    let max_y = human_pos.y.max(zombie_pos.y).ceil() as usize;
+
+    for y in min_y..=max_y {
+        for x in min_x..=max_x {
+            if board.is_obstacle(x, y) == Some(true) {
+                if line_touches_tile(human_pos, zombie_pos, x, y) {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
+// Determiner
+fn line_touches_tile(start: Vec2, end: Vec2, tile_x: usize, tile_y: usize) -> bool {
+    let mut entry = 0.0_f32;
+    let mut exit = 1.0_f32;
+
+    let centers = [tile_x as f32, tile_y as f32];
+    let starts = [start.x, start.y];
+    let ends = [end.x, end.y];
+
+    for axis in 0..2 {
+        let min = centers[axis] - 0.5;
+        let max = centers[axis] + 0.5;
+        let direction = ends[axis] - starts[axis];
+
+        if direction == 0.0 {
+            if starts[axis] < min || starts[axis] > max {
+                return false;
+            }
+        } else {
+            let t1 = (min - starts[axis]) / direction;
+            let t2 = (max - starts[axis]) / direction;
+
+            entry = entry.max(t1.min(t2));
+            exit = exit.min(t1.max(t2));
+
+            if entry > exit {
+                return false;
+            }
+        }
+    }
+
+    true
 }
 
 #[cfg(test)]
