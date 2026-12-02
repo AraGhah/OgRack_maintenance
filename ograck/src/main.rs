@@ -224,7 +224,7 @@ fn verify_obstacle(board: &Board, human_pos: Vec2, zombie_pos: Vec2) -> bool {
 
     let stpes = (distance * 10.0).ceil() as usize;
     for steps in 0..=stpes {
-        let fraction = steps as f32 / stpes.max(1) as f32;
+        let _fraction = steps as f32 / stpes.max(1) as f32;
         let fraction = steps as f32 / steps.max(1) as f32;
         let position = human_pos + direction * fraction;
 

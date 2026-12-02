@@ -30,7 +30,7 @@ pub enum HostJoinFocus {
     Join,
 }
 
-///Etat de joueur 
+///Etat de joueur
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WalkingState {
     None,
@@ -84,6 +84,7 @@ pub struct Game {
     pub server: Option<Arc<Server>>,
     pub board: Option<Board>,
     pub obstacles_requested: bool,
+    pub initial_position_received: bool,
 }
 
 /// État d'un joueur dans la salle d'attente
@@ -121,6 +122,7 @@ impl Game {
             server: None,
             board: None,
             obstacles_requested: false,
+            initial_position_received: false,
         }
     }
 
