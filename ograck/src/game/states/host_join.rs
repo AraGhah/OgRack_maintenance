@@ -39,9 +39,21 @@ pub fn update(game: &mut Game, input: &Input) {
         game.is_host = game.host_join_focus == HostJoinFocus::Host;
         if game.is_host {
             game.host_ip = crate::client::get_local_ip().expect("Failed to retrieve local IP");
+        } else {
+            // C9 : proposer l'adresse de sous-réseau du joueur comme adresse à modifier
+            game.input_ip = crate::client::get_local_ip()
+                .map(|ip| prefixe_sous_reseau(&ip))
+                .unwrap_or(String::from("127.0.0.1"));
         }
-        
+
         game.connection_error = None;
         game.set_state(GameState::Lobby);
+    }
+}
+/// Renvoie le préfixe de sous-réseau d'une adresse IP C9
+fn prefixe_sous_reseau(ip: &str) -> String {
+    match ip.rfind('.') {
+        Some(position) => ip[..=position].to_string(),
+        None => String::from("127.0.0.1"),
     }
 }

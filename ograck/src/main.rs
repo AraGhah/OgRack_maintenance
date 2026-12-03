@@ -20,6 +20,8 @@ use macroquad::color::BLACK;
 use macroquad::input::{KeyCode, get_char_pressed, is_key_down, is_key_pressed};
 use macroquad::main as macroquad_main;
 use macroquad::math::Vec2;
+use macroquad::miniquad::conf::Icon;
+use macroquad::texture::Image;
 use macroquad::window::{Conf, clear_background, next_frame};
 
 fn window_conf() -> Conf {
@@ -28,10 +30,44 @@ fn window_conf() -> Conf {
         window_width: game::WINDOW_WIDTH as i32,
         window_height: game::WINDOW_HEIGHT as i32,
         window_resizable: false,
+        icon: Some(creer_icone()),
         ..Default::default()
     }
 }
+// AJOUT M3
+/// Construit l'icône de la fenêtre à partir de l'image
+fn creer_icone() -> Icon {
+    let image = Image::from_file_with_format(include_bytes!("../assets/ograck_icon.png"), None)
+        .expect("Image d'icône invalide");
+    Icon {
+        small: redimensionner(&image, 16)
+            .try_into()
+            .expect("Taille d'icône incorrecte"),
+        medium: redimensionner(&image, 32)
+            .try_into()
+            .expect("Taille d'icône incorrecte"),
+        big: redimensionner(&image, 64)
+            .try_into()
+            .expect("Taille d'icône incorrecte"),
+    }
+}
 
+// AJOUT M3
+/// Redimensionne une image et retourne ses pixels RGBA
+fn redimensionner(image: &Image, taille: usize) -> Vec<u8> {
+    let largeur = image.width as usize;
+    let hauteur = image.height as usize;
+    let mut pixels = Vec::with_capacity(taille * taille * 4);
+    for y in 0..taille {
+        for x in 0..taille {
+            let source_x = x * largeur / taille;
+            let source_y = y * hauteur / taille;
+            let index = (source_y * largeur + source_x) * 4;
+            pixels.extend_from_slice(&image.bytes[index..index + 4]);
+        }
+    }
+    pixels
+}
 #[macroquad_main(window_conf)]
 async fn main() {
     let assets = Assets::load().await;
