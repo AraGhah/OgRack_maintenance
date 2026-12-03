@@ -84,6 +84,7 @@ pub struct Game {
     pub server: Option<Arc<Server>>,
     pub board: Option<Board>,
     pub obstacles_requested: bool,
+    pub obstacles_last_requested: f64,
 
     pub direction: (i32, i32),
 }
@@ -123,6 +124,7 @@ impl Game {
             server: None,
             board: None,
             obstacles_requested: false,
+            obstacles_last_requested: 0.0,
             direction: (0, 0),
         }
     }
