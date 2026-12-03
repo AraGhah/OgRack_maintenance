@@ -8,7 +8,7 @@
 /// joueurs via le serveur qui agit comme intermédiaire entre le monde et les clients.
 ///
 /// La simulation s'exécute dans son propre fil d'exécution
-/// 
+///
 use std::collections::{HashMap, HashSet};
 use std::io;
 use std::sync::Arc;
@@ -85,9 +85,9 @@ fn run(server: Arc<Server>, shutdown: Receiver<()>) -> io::Result<()> {
                     if board.is_empty_tile(x, y) {
                         let player = players.entry(id.clone()).or_default();
                         let previous_position = player.position;
-                        
+
                         player.position = Some((x, y));
-                        
+
                         if position_needs_broadcast(previous_position, (x, y)) {
                             let update = Message::S2CPosition {
                                 id: id.clone(),
@@ -102,9 +102,9 @@ fn run(server: Arc<Server>, shutdown: Receiver<()>) -> io::Result<()> {
                 Message::C2SZombieState { id, is_zombie } => {
                     let player = players.entry(id.clone()).or_default();
                     let state_changed = player.is_zombie != is_zombie;
-                    
+
                     player.is_zombie = is_zombie;
-                    
+
                     if is_zombie {
                         pending_zombifications.remove(&id);
                     }
@@ -123,7 +123,7 @@ fn run(server: Arc<Server>, shutdown: Receiver<()>) -> io::Result<()> {
                     is_host,
                 } => {
                     let is_new_player = !players.contains_key(&id);
-                    
+
                     let previous_players = if is_new_player {
                         players
                             .iter()
@@ -138,7 +138,7 @@ fn run(server: Arc<Server>, shutdown: Receiver<()>) -> io::Result<()> {
 
                     let player = players.entry(id.clone()).or_default();
                     let state_changed = player.is_ready != is_ready || player.is_host != is_host;
-                    
+
                     player.is_ready = is_ready;
                     player.is_host = is_host;
 
@@ -171,6 +171,8 @@ fn run(server: Arc<Server>, shutdown: Receiver<()>) -> io::Result<()> {
                     if can_start_game(&id, &players) {
                         if !game_started {
                             simulation_started = Some(Instant::now());
+                            // C11 : prévient le serveur et lui donne les joueurs admis
+                            server.set_game_started(Some(players.keys().cloned().collect()))?;
                         }
 
                         game_started = true;
@@ -186,7 +188,7 @@ fn run(server: Arc<Server>, shutdown: Receiver<()>) -> io::Result<()> {
                     let obstacles = board.serialize();
 
                     server.send_to_one(&id, &Message::S2CObstacles { obstacles })?;
-                    
+
                     for (player_id, player) in &players {
                         if player_id != &id
                             && let Some((x, y)) = player.position
@@ -215,7 +217,7 @@ fn run(server: Arc<Server>, shutdown: Receiver<()>) -> io::Result<()> {
         }
 
         let mut pending_ids: HashSet<String> = pending_zombifications.keys().cloned().collect();
-        
+
         if !initial_zombie_selected
             && simulation_started.is_some_and(|started| started.elapsed() >= INITIAL_ZOMBIE_DELAY)
             && let Some(id) = choose_initial_zombie(&players, &pending_ids)
@@ -247,7 +249,7 @@ fn run(server: Arc<Server>, shutdown: Receiver<()>) -> io::Result<()> {
 }
 
 /// Détermine si la partie peut être lancée
-/// 
+///
 /// Une partie peut être lancée par le joueur qui héberge la partie si tous les
 /// joueurs sont prêts.
 fn can_start_game(requester_id: &str, players: &HashMap<String, PlayerState>) -> bool {
@@ -295,7 +297,7 @@ fn find_zombification_candidates(
         .iter()
         .filter_map(|(id, player)| {
             let position = player.position?;
-            
+
             if player.is_zombie || pending.contains(id) {
                 return None;
             }

@@ -15,6 +15,7 @@ pub enum Message {
     }, // demande de réservation d'un identifiant choisi
     NETIDTaken, // identifiant déjà utilisé
     NETServerFull, // partie complète (M12)
+    NETGameAlreadyStarted, // partie deja commencee (C11)
 
     // C2S = du client vers le serveur, S2C = du serveur vers le client
     C2SObstacles {
@@ -68,6 +69,7 @@ impl Message {
             Message::NETRegisterID { id } => format!("REG|{}", id).into_bytes(),
             Message::NETIDTaken => "TAKEN".to_string().into_bytes(),
             Message::NETServerFull => "FULL".to_string().into_bytes(),
+            Message::NETGameAlreadyStarted => "GAME_STARTED".to_string().into_bytes(),
             Message::C2SObstacles { id } => format!("GOBS|{}", id).into_bytes(),
             Message::C2SPosition { id, x, y } => format!("1POS|{}|{}|{}", id, x, y).into_bytes(),
             Message::C2SZombieState { id, is_zombie } => {
@@ -118,6 +120,7 @@ impl Message {
             }),
             "TAKEN" if parts.len() == 1 => Some(Message::NETIDTaken),
             "FULL" if parts.len() == 1 => Some(Message::NETServerFull),
+            "GAME_STARTED" if parts.len() == 1 => Some(Message::NETGameAlreadyStarted),
             "1POS" if parts.len() == 4 => {
                 let id = parts[1].to_string();
                 let x = parts[2].parse().ok()?;
