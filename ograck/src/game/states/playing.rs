@@ -1,4 +1,4 @@
-use super::super::{Game, Input};
+use super::super::{Game, GameState, Input};
 use crate::board::Board;
 use crate::game::MovementSpeed;
 use crate::message::Message;
@@ -57,11 +57,18 @@ pub fn update(game: &mut Game, input: &Input) {
                     game.movement_speed = MovementSpeed::Slow;
                     game.is_zombie = true;
                 }
+                Ok(Some(Message::NETServerShutdown)) => {
+                    game.set_state(GameState::Disconnected);
+                    return;
+                }
                 Ok(Some(_)) => {}
                 Ok(None) => break,
+
                 Err(error) => {
-                    eprintln!("Échec de réception des messages en provenance du serveur: {error}");
-                    break;
+                    eprintln!("Échec de réception des messages en provenance du serveur : {error}");
+
+                    game.set_state(GameState::Disconnected);
+                    return;
                 }
             }
         }

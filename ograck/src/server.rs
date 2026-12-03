@@ -183,7 +183,18 @@ fn run(
                         );
                     }
                 }
-                Ok(ServerCommand::Shutdown) | Err(TryRecvError::Disconnected) => return Ok(()),
+                Ok(ServerCommand::Shutdown) | Err(TryRecvError::Disconnected) => {
+                    let shutdown_message = Message::NETServerShutdown.serialize();
+                    for client in clients.values() {
+                        if let Err(error) = socket.send_to(&shutdown_message, client.address) {
+                            eprintln!(
+                                "Échec de communication avec le client {}: {error}",
+                                client.address
+                            );
+                        }
+                    }
+                    return Ok(());
+                }
                 Err(TryRecvError::Empty) => break,
             }
         }
@@ -209,6 +220,13 @@ fn run(
                                     last_seen: Instant::now(),
                                 },
                             );
+                            if let Err(error) =
+                                socket.send_to(&Message::NETServerAlive.serialize(), address)
+                            {
+                                eprintln!(
+                                    "Échec de l'envoi du signal de vide a ladresse : {address} avec l'erreur: {error}",
+                                );
+                            }
                         }
                         Message::NETGetID => {
                             if let Some(id) = generate_client_id(&clients) {

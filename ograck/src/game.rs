@@ -20,6 +20,7 @@ pub enum GameState {
     HostJoin,
     Lobby,
     Playing,
+    Disconnected,
 }
 
 /// Champ qui a le focus dans la scène héberger/rejoindre
@@ -133,6 +134,7 @@ impl Game {
             GameState::HostJoin => states::host_join::update(self, input),
             GameState::Lobby => states::lobby::update(self, input),
             GameState::Playing => states::playing::update(self, input),
+            GameState::Disconnected => {}
         }
     }
 

@@ -17,7 +17,10 @@ use game::Game;
 use game::Input;
 use macroquad::audio::{PlaySoundParams, play_sound, set_sound_volume, stop_sound};
 use macroquad::color::BLACK;
-use macroquad::input::{KeyCode, get_char_pressed, is_key_down, is_key_pressed};
+use macroquad::input::{
+    KeyCode, get_char_pressed, get_last_key_pressed, is_key_down, is_key_pressed,
+    is_quit_requested, prevent_quit,
+};
 use macroquad::main as macroquad_main;
 use macroquad::math::Vec2;
 use macroquad::window::{Conf, clear_background, next_frame};
@@ -34,6 +37,7 @@ fn window_conf() -> Conf {
 
 #[macroquad_main(window_conf)]
 async fn main() {
+    prevent_quit();
     let assets = Assets::load().await;
 
     //Initialiser le logger pour afficher les messages de debug
@@ -54,6 +58,19 @@ async fn main() {
     loop {
         clear_background(BLACK);
 
+        if is_quit_requested() {
+            break;
+        }
+
+        if game.get_state() == GameState::Disconnected {
+            if get_last_key_pressed().is_some() {
+                break;
+            }
+
+            renderer::draw(&game, &assets);
+            next_frame().await;
+            continue;
+        }
         let input = lire_entrees();
         if input.escape {
             break;
@@ -97,6 +114,10 @@ async fn main() {
 
         next_frame().await;
     }
+    //arrter les reference de serveur
+    drop(game.world.take());
+    //demander au worker d annoncer la fermeture du serveur
+    drop(game.server.take());
 }
 
 /// Associe les entrées réelles à un nouvel état des entrées
@@ -255,5 +276,16 @@ mod tests {
         assert!(volume_proche > volume_loin);
         assert_eq!(volume_proche, 0.5);
         assert_eq!(volume_loin, 0.1);
+    }
+
+    //3eme test unitaire pour les position M6
+    #[test]
+    fn test_initial_position() {
+        let board = Board::new();
+        let first = board.initial_position(&[]).unwrap();
+        let second = board.initial_position(&[first]).unwrap();
+
+        assert_eq!(first, (0, 5));
+        assert_eq!(second, (50, 40));
     }
 }

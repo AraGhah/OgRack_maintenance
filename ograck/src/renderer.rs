@@ -9,8 +9,8 @@ use macroquad::texture::{DrawTextureParams, draw_texture_ex};
 use macroquad::time::get_time;
 use macroquad::window::{screen_height, screen_width};
 
-/// Dessine la scène courante 
-/// 
+/// Dessine la scène courante
+///
 /// L'affichage dépend de l'état du jeu et utilise les ressources fournies
 /// comme argument.
 pub fn draw(game: &Game, assets: &Assets) {
@@ -30,7 +30,40 @@ pub fn draw(game: &Game, assets: &Assets) {
         GameState::Playing => {
             draw_playing(game, assets);
         }
+        GameState::Disconnected => {
+            draw_disconnected(assets);
+        }
     }
+}
+fn draw_disconnected(assets: &Assets) {
+    let message = "La connexion avec le serveur a été perdue.";
+    let instruction = "Appuyez sur une touche pour quitter.";
+
+    let message_size = 28;
+    let instruction_size = 20;
+
+    let message_dims = measure_text(message, Some(&assets.comic_font), message_size, 1.0);
+
+    let instruction_dims =
+        measure_text(instruction, Some(&assets.comic_font), instruction_size, 1.0);
+
+    draw_text_with_outline(
+        message,
+        (screen_width() - message_dims.width) / 2.0,
+        screen_height() / 2.0,
+        &assets.comic_font,
+        message_size,
+        RED,
+    );
+
+    draw_text_with_outline(
+        instruction,
+        (screen_width() - instruction_dims.width) / 2.0,
+        screen_height() / 2.0 + 45.0,
+        &assets.comic_font,
+        instruction_size,
+        WHITE,
+    );
 }
 
 /// Dessine la scène d'introduction (écran titre)
@@ -81,7 +114,12 @@ fn draw_intro(game: &Game, assets: &Assets) {
 
     let fade_color = Color::new(1.0, 1.0, 1.0, alpha);
 
-    let insert_dims = measure_text("Appuyer sur ENTER pour jouer", Some(&assets.comic_font), 20, 1.0);
+    let insert_dims = measure_text(
+        "Appuyer sur ENTER pour jouer",
+        Some(&assets.comic_font),
+        20,
+        1.0,
+    );
 
     draw_text_with_outline(
         "Appuyer sur ENTER pour jouer",
@@ -155,7 +193,7 @@ fn draw_host_join(game: &Game, assets: &Assets) {
 
     if let Some(error) = &game.connection_error {
         let error_dims = measure_text(error, Some(&assets.comic_font), 18, 1.0);
-        
+
         draw_text_with_outline(
             error,
             (screen_width() - error_dims.width) / 2.0,
@@ -364,7 +402,7 @@ fn draw_lobby(game: &Game, assets: &Assets) {
     if game.is_host {
         let all_ready = !game.lobby_players.is_empty()
             && game.lobby_players.values().all(|player| player.is_ready);
-        
+
         draw_text_with_outline(
             if all_ready {
                 "SPACE : lancer la partie"

@@ -35,7 +35,7 @@ impl Board {
     }
 
     /// Crée une planche de jeu à partir d'une spécification
-    ///
+    /// 
     /// La spécification est une chaîne de caractères qui indique l'emplacement des obstacles
     pub fn from(obstacles: String) -> Self {
         let mut grid = Self::new();

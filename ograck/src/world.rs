@@ -211,22 +211,20 @@ fn run(server: Arc<Server>, shutdown: Receiver<()>) -> io::Result<()> {
                     server.send_to_one(&id, &Message::S2CObstacles { obstacles })?;
 
                     for (player_id, player) in &players {
-                     match player.position {
-    Some((x, y)) => {
-        server.send_to_one(
-            &id,
-            &Message::S2CPosition {
-                id: player_id.clone(),
-                x,
-                y,
-            },
-        )?;
-    }
+                        match player.position {
+                            Some((x, y)) => {
+                                server.send_to_one(
+                                    &id,
+                                    &Message::S2CPosition {
+                                        id: player_id.clone(),
+                                        x,
+                                        y,
+                                    },
+                                )?;
+                            }
 
-    None => {}
-}
-                        
-
+                            None => {}
+                        }
                         server.send_to_one(
                             &id,
                             &Message::S2CZombieState {
