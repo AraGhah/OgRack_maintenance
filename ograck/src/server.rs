@@ -40,6 +40,7 @@ pub const KEEPALIVE_TIMEOUT: Duration = Duration::from_millis(500);
 
 const SERVER_TICK: Duration = Duration::from_millis(100);
 const CLIENT_ID_COUNT: usize = 1_000;
+const MAX_PLAYERS: usize = 8; // M12 : nombre maximal de joueurs dans une partie
 
 enum ServerCommand {
     SendToAllExcept(String, Vec<u8>),
@@ -211,7 +212,10 @@ fn run(
                             );
                         }
                         Message::NETGetID => {
-                            if let Some(id) = generate_client_id(&clients) {
+                            //m12
+                            if is_full(&clients) {
+                                socket.send_to(&Message::NETServerFull.serialize(), address)?;
+                            } else if let Some(id) = generate_client_id(&clients) {
                                 clients.insert(
                                     id.clone(),
                                     ClientInfo {
@@ -228,8 +232,10 @@ fn run(
                         }
                         Message::NETRegisterID { id } => {
                             prune_expired_clients(&mut clients);
-
-                            if can_register_client_id(&clients, &id) {
+                            //m12
+                            if is_full(&clients) {
+                                socket.send_to(&Message::NETServerFull.serialize(), address)?;
+                            } else if can_register_client_id(&clients, &id) {
                                 clients.insert(
                                     id.clone(),
                                     ClientInfo {
@@ -322,4 +328,9 @@ fn prune_expired_clients(clients: &mut HashMap<String, ClientInfo>) {
 /// Vérifie si un identifiant peut être accepté
 fn can_register_client_id(clients: &HashMap<String, ClientInfo>, id: &str) -> bool {
     is_valid_player_id(id) && !clients.contains_key(id)
+}
+
+/// Vérifie si la partie a atteint le nombre maximal de joueurs (M12)
+fn is_full(clients: &HashMap<String, ClientInfo>) -> bool {
+    clients.len() >= MAX_PLAYERS
 }

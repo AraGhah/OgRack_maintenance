@@ -14,6 +14,7 @@ pub enum Message {
         id: String,
     }, // demande de réservation d'un identifiant choisi
     NETIDTaken, // identifiant déjà utilisé
+    NETServerFull, // partie complète (M12)
 
     // C2S = du client vers le serveur, S2C = du serveur vers le client
     C2SObstacles {
@@ -66,6 +67,7 @@ impl Message {
             Message::NETReturnID { id } => format!("RID|{}", id).into_bytes(),
             Message::NETRegisterID { id } => format!("REG|{}", id).into_bytes(),
             Message::NETIDTaken => "TAKEN".to_string().into_bytes(),
+            Message::NETServerFull => "FULL".to_string().into_bytes(),
             Message::C2SObstacles { id } => format!("GOBS|{}", id).into_bytes(),
             Message::C2SPosition { id, x, y } => format!("1POS|{}|{}|{}", id, x, y).into_bytes(),
             Message::C2SZombieState { id, is_zombie } => {
@@ -95,7 +97,7 @@ impl Message {
     // Désérialisation des paquets reçus
     pub fn deserialize(bytes: &[u8]) -> Option<Self> {
         let text = std::str::from_utf8(bytes).ok()?;
-        
+
         let parts: Vec<&str> = text.split('|').collect();
         if parts.is_empty() {
             return None;
@@ -115,6 +117,7 @@ impl Message {
                 id: parts[1].to_string(),
             }),
             "TAKEN" if parts.len() == 1 => Some(Message::NETIDTaken),
+            "FULL" if parts.len() == 1 => Some(Message::NETServerFull),
             "1POS" if parts.len() == 4 => {
                 let id = parts[1].to_string();
                 let x = parts[2].parse().ok()?;

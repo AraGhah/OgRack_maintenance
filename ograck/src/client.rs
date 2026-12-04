@@ -1,9 +1,4 @@
-use crate::message::{MAX_UDP_DATAGRAM_SIZE, Message, is_valid_player_id};
-use crate::server::SERVER_PORT;
-use std::net::{SocketAddr, UdpSocket};
-use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
-use std::thread::{self, JoinHandle};
-use std::time::{Duration, Instant};
+
 /// Client UDP simple
 ///
 /// Il maintient un identifiant unique qui lui est attribué par le serveur lors de la
@@ -28,7 +23,13 @@ use std::time::{Duration, Instant};
 ///    │               │-----------------│               │
 ///    └───────────────┘                 └───────────────┘
 ///
+use crate::message::{MAX_UDP_DATAGRAM_SIZE, Message, is_valid_player_id};
+use crate::server::SERVER_PORT;
 use std::io;
+use std::net::{SocketAddr, UdpSocket};
+use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
 
 const CLIENT_TICK: Duration = Duration::from_millis(100);
 const CLIENT_ID_TIMEOUT: Duration = Duration::from_secs(5);
@@ -120,6 +121,15 @@ impl Client {
                         Some(Message::NETIDTaken)
                     ) {
                         return Err("Identifiant indisponible".to_string());
+                    }
+                    if matches!(
+                        Message::deserialize(&buffer[..amount]),
+                        Some(Message::NETServerFull)
+                    ) {
+                        return Err(
+                            "La partie est complète : il ne reste plus de places disponibles."
+                                .to_string(),
+                        );
                     }
                 }
                 Ok(_) => {}
