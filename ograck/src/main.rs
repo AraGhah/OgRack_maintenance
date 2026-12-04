@@ -131,7 +131,7 @@ impl GamepadState {
     }
 }
 
-// Associe les entrees reelles du clavier au nouvel etat des entrees de la manette
+/// Associe les entrées réelles à un nouvel état des entrées
 fn lire_entrees(gilrs_state: &mut GamepadState) -> Input {
     let keyboard = lire_clavier();
     let gamepad = lire_manette(gilrs_state);
@@ -168,7 +168,6 @@ fn lire_manette(state: &mut GamepadState) -> Input {
 
     // La file doit etre videe a chaque image pour que l'etat de la manette soit a jour
     while let Some(Event { id, event, .. }) = gilrs.next_event() {
-        eprintln!("manette : {:?}", event); // ← AJOUT TEMPORAIRE
         match event {
             EventType::ButtonPressed(button, _) => {
                 state.active = Some(id);
