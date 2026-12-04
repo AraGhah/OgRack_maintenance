@@ -96,7 +96,7 @@ fn draw_intro(game: &Game, assets: &Assets) {
     }
 }
 
-// Dessine le texte qui clignote et qui a "ENTER" dans une couleur différente
+// Dessine le texte qui clignote et qui a "ENTER" dans une couleur differente
 fn draw_enter_prompt(assets: &Assets) {
     let alpha = (get_time() * 4.0).sin() as f32 * 0.5 + 0.5;
 
