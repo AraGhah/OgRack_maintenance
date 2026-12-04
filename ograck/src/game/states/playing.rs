@@ -2,18 +2,25 @@ use super::super::{Game, Input};
 use crate::board::Board;
 use crate::game::MovementSpeed;
 use crate::message::Message;
-use macroquad::time::get_frame_time;
+use macroquad::time::{get_frame_time, get_time};
+
+const OBSTACLES_RETRY_SECONDS: f64 = 0.5;
 
 /// Gère les interactions de la scène d'action
 pub fn update(game: &mut Game, input: &Input) {
     if let Some(client) = &game.client {
-        if !game.obstacles_requested {
+        // C3 : redemander le plateau tant qu'il n'est pas reçu (paquet UDP perdu)
+        let now = get_time();
+        if should_request_obstacles(game.board.is_some(), now, game.obstacles_last_requested) {
             let request = Message::C2SObstacles {
                 id: game.my_id.clone(),
             };
 
             match client.send(&request) {
-                Ok(()) => game.obstacles_requested = true,
+                Ok(()) => {
+                    game.obstacles_requested = true;
+                    game.obstacles_last_requested = now;
+                }
                 Err(error) => eprintln!("Échec de récupération des obstacles: {error}"),
             }
         }
@@ -59,6 +66,8 @@ pub fn update(game: &mut Game, input: &Input) {
                 Ok(Some(Message::S2CZombify)) => {
                     game.movement_speed = MovementSpeed::Slow;
                     game.is_zombie = true;
+                    // C3 : le serveur redemande tant qu'il n'a pas reçu notre état, on le renvoie
+                    game.last_sent_zombie_state = None;
                 }
                 Ok(Some(Message::S2CRoundState { round, game_over })) => {
                     if round > game.round {
@@ -188,4 +197,11 @@ fn advance_toward_tile(position: &mut [f32; 2], target: (usize, usize), distance
 
         false
     }
+}
+/// Détermine s'il faut (re)demander le plateau au serveur
+///
+/// Tant que le plateau n'est pas reçu, la demande est renvoyée à intervalle régulier
+/// au cas où un paquet UDP aurait été perdu.
+fn should_request_obstacles(board_received: bool, now: f64, last_requested: f64) -> bool {
+    !board_received && now - last_requested >= OBSTACLES_RETRY_SECONDS
 }
