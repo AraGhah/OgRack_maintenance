@@ -170,7 +170,7 @@ pub struct Input {
     pub tab: bool,
     pub character: Option<char>,
     pub escape: bool,
-    // Vrai pour toujours des que la manette a ete utilisee une fois (A4 qui donne le signal a A5)
+    // Vrai pour toujours des que la manette a ete utilisee une fois (A4 qui signale pour A5)
     pub gamepad_used: bool,
     // Vrai a l'image ou le bouton Y de la manette demande un autre nom (pour A5)
     pub random_name: bool,
