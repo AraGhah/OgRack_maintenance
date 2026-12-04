@@ -1,5 +1,5 @@
 use crate::assets::Assets;
-use crate::game::{Game, GameState, HostJoinFocus};
+use crate::game::{Game, GameState, HostJoinFocus, PRESENTATION_SECONDS};
 
 use crate::board::Board;
 use macroquad::color::{BLACK, Color, DARKGRAY, LIGHTGRAY, ORANGE, PINK, RED, SKYBLUE, WHITE};
@@ -10,8 +10,11 @@ use macroquad::texture::{DrawTextureParams, draw_texture_ex};
 use macroquad::time::get_time;
 use macroquad::window::{screen_height, screen_width};
 
-/// Dessine la scène courante 
-/// 
+const PRESENTATION_TEXT: &str = "Les Codeurs pro présentent...";
+const LOGO_SIZE: f32 = 200.0;
+const PRESENTATION_FADE_SECONDS: f32 = 0.5;
+/// Dessine la scène courante
+///
 /// L'affichage dépend de l'état du jeu et utilise les ressources fournies
 /// comme argument.
 pub fn draw(game: &Game, assets: &Assets) {
@@ -36,6 +39,11 @@ pub fn draw(game: &Game, assets: &Assets) {
 
 /// Dessine la scène d'introduction (écran titre)
 fn draw_intro(game: &Game, assets: &Assets) {
+    // A9 : présentation de l'équipe avant le titre du jeu
+    if game.intro_elapsed() < PRESENTATION_SECONDS {
+        draw_presentation(game, assets);
+        return;
+    }
     draw_cover_background(&assets.intro_background);
 
     let title_dims = measure_text("ograCk!", Some(&assets.frog_font), 90, 1.0);
@@ -82,7 +90,12 @@ fn draw_intro(game: &Game, assets: &Assets) {
 
     let fade_color = Color::new(1.0, 1.0, 1.0, alpha);
 
-    let insert_dims = measure_text("Appuyer sur ENTER pour jouer", Some(&assets.comic_font), 20, 1.0);
+    let insert_dims = measure_text(
+        "Appuyer sur ENTER pour jouer",
+        Some(&assets.comic_font),
+        20,
+        1.0,
+    );
 
     draw_text_with_outline(
         "Appuyer sur ENTER pour jouer",
@@ -93,7 +106,7 @@ fn draw_intro(game: &Game, assets: &Assets) {
         fade_color,
     );
 
-    let fade_alpha = (1.0 - game.intro_elapsed() / 2.0).clamp(0.0, 1.0);
+    let fade_alpha = (1.0 - (game.intro_elapsed() - PRESENTATION_SECONDS) / 2.0).clamp(0.0, 1.0);
     if fade_alpha > 0.0 {
         draw_rectangle(
             0.0,
@@ -103,6 +116,42 @@ fn draw_intro(game: &Game, assets: &Assets) {
             Color::new(0.0, 0.0, 0.0, fade_alpha),
         );
     }
+}
+
+/// Dessine l'écran de présentation de l'équipe (logo et texte) avant le titre
+fn draw_presentation(game: &Game, assets: &Assets) {
+    draw_rectangle(0.0, 0.0, screen_width(), screen_height(), BLACK);
+
+    let color = Color::new(1.0, 1.0, 1.0, presentation_alpha(game.intro_elapsed()));
+
+    draw_texture_ex(
+        &assets.team_logo,
+        (screen_width() - LOGO_SIZE) / 2.0,
+        screen_height() / 2.0 - LOGO_SIZE + 40.0,
+        color,
+        DrawTextureParams {
+            dest_size: Some(vec2(LOGO_SIZE, LOGO_SIZE)),
+            ..Default::default()
+        },
+    );
+
+    let text_dims = measure_text(PRESENTATION_TEXT, Some(&assets.comic_font), 28, 1.0);
+
+    draw_text_with_outline(
+        PRESENTATION_TEXT,
+        (screen_width() - text_dims.width) / 2.0,
+        screen_height() / 2.0 + 100.0,
+        &assets.comic_font,
+        28,
+        color,
+    );
+}
+
+/// Calcule l'opacité de la présentation : apparition puis disparition en fondu
+fn presentation_alpha(elapsed: f32) -> f32 {
+    (elapsed / PRESENTATION_FADE_SECONDS)
+        .min((PRESENTATION_SECONDS - elapsed) / PRESENTATION_FADE_SECONDS)
+        .clamp(0.0, 1.0)
 }
 
 /// Dessine la scène héberger/rejoindre
@@ -156,7 +205,7 @@ fn draw_host_join(game: &Game, assets: &Assets) {
 
     if let Some(error) = &game.connection_error {
         let error_dims = measure_text(error, Some(&assets.comic_font), 18, 1.0);
-        
+
         draw_text_with_outline(
             error,
             (screen_width() - error_dims.width) / 2.0,
@@ -365,7 +414,7 @@ fn draw_lobby(game: &Game, assets: &Assets) {
     if game.is_host {
         let all_ready = !game.lobby_players.is_empty()
             && game.lobby_players.values().all(|player| player.is_ready);
-        
+
         draw_text_with_outline(
             if all_ready {
                 "SPACE : lancer la partie"

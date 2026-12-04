@@ -13,6 +13,7 @@ pub const WINDOW_WIDTH: usize = 1104;
 pub const WINDOW_HEIGHT: usize = 736;
 pub const TILE_SIZE: usize = 16;
 
+pub const PRESENTATION_SECONDS: f32 = 3.0; // A9 : durée de l'écran de présentation
 /// Les différents états du jeu
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum GameState {

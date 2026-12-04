@@ -16,6 +16,7 @@ pub struct Assets {
     pub ground: Texture2D,
     pub human_footsteps_sound: Sound,
     pub zombie_groaning_sound: Sound,
+    pub team_logo: Texture2D,
 }
 
 impl Assets {
@@ -37,10 +38,14 @@ impl Assets {
         let zombie = load_texture("./assets/zombie.png").await.unwrap();
         let wall = load_texture("./assets/wall.png").await.unwrap();
         let ground = load_texture("./assets/ground.png").await.unwrap();
+        let team_logo = load_texture("./assets/ograck_icon.png").await.unwrap();
 
-
-        let human_footsteps_sound = load_sound("./assets/human_footsteps_sound_effect.wav").await.unwrap();
-        let zombie_groaning_sound = load_sound("./assets/zombie_groaning_sound_effect.wav").await.unwrap();
+        let human_footsteps_sound = load_sound("./assets/human_footsteps_sound_effect.wav")
+            .await
+            .unwrap();
+        let zombie_groaning_sound = load_sound("./assets/zombie_groaning_sound_effect.wav")
+            .await
+            .unwrap();
 
         Self {
             intro_music,
@@ -53,8 +58,9 @@ impl Assets {
             zombie,
             wall,
             ground,
+            team_logo,
             human_footsteps_sound,
-            zombie_groaning_sound
+            zombie_groaning_sound,
         }
     }
 }
