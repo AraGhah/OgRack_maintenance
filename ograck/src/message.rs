@@ -165,13 +165,28 @@ impl Message {
     }
 }
 
+/// Nombre maximal de caractères (et non d'octets) d'un identifiant de joueur
+pub const MAX_PLAYER_ID_CHARS: usize = 32;
+
 /// Vérifie si un caractère est valide pour un identifiant de joueur
 pub fn is_valid_player_id_character(character: char) -> bool {
     character.is_ascii_alphanumeric()
         || matches!(character, ' ' | '!' | '-' | '.' | '?' | '&' | ',' | '\'')
+        || is_accented_letter(character)
+}
+
+/// Vérifie si un caractère appartient aux lettres latines supplémentaires autorisées
+fn is_accented_letter(character: char) -> bool {
+    matches!(character, 'À'..='Ö' | 'Ø'..='ö' | 'ø'..='ÿ' | 'œ' | 'Œ')
 }
 
 /// Vérifie si un identifiant de joueur est valide
 pub fn is_valid_player_id(id: &str) -> bool {
-    !id.is_empty() && id.len() <= 32 && id.chars().all(is_valid_player_id_character)
+    !id.is_empty() && id.chars().count() <= MAX_PLAYER_ID_CHARS && id.chars().all(is_valid_player_id_character)
+}
+
+
+/// Vérifie si deux identifiants de joueurs sont équivalents sans tenir compte des majuscules et des minuscules
+pub fn player_ids_equivalent(a: &str, b: &str) -> bool {
+    a.to_lowercase() == b.to_lowercase()
 }

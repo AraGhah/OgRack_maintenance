@@ -33,7 +33,7 @@ use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use crate::message::{MAX_UDP_DATAGRAM_SIZE, Message, is_valid_player_id};
+use crate::message::{MAX_UDP_DATAGRAM_SIZE, Message, is_valid_player_id, player_ids_equivalent};
 
 pub const SERVER_PORT: u16 = 50505;
 pub const KEEPALIVE_TIMEOUT: Duration = Duration::from_millis(500);
@@ -300,5 +300,5 @@ fn prune_expired_clients(clients: &mut HashMap<String, ClientInfo>) {
 
 /// Vérifie si un identifiant peut être accepté
 fn can_register_client_id(clients: &HashMap<String, ClientInfo>, id: &str) -> bool {
-    is_valid_player_id(id) && !clients.contains_key(id)
+    is_valid_player_id(id) && !clients.keys().any(|existing| player_ids_equivalent(existing, id))
 }

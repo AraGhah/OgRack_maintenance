@@ -14,7 +14,7 @@ pub fn update(game: &mut Game, input: &Input) {
     if game.host_join_focus == HostJoinFocus::Identifier {
         if let Some(character) = input.character
             && crate::message::is_valid_player_id_character(character)
-            && game.my_id.len() < 32
+            && game.my_id.chars().count() < crate::message::MAX_PLAYER_ID_CHARS
         {
             game.my_id.push(character);
             edited = true;
