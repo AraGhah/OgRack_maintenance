@@ -92,7 +92,7 @@ const BACKSPACE_REPEAT_DELAY: f64 = 0.5;
 /// Intervalle entre deux effacements pendant la rafale (pour la tache C5)
 const BACKSPACE_REPEAT_INTERVAL: f64 = 0.04;
 
-/// Mémoire du maintien de la touche retour, conservee d'une image à l'autre (pour tache C5)
+/// Memoire du maintien de la touche retour, conservee d'une image à l'autre (pour tache C5)
 #[derive(Default)]
 struct BackspaceHoldState {
     /// Moment de l'appui initial
@@ -127,8 +127,8 @@ fn lire_entrees(backspace_state: &mut BackspaceHoldState) -> Input {
     }
 }
 
-// fonction qui décide si la touche retour maintenu doit effacer un caractere a cette image.
-// efface tout de suite a l'appui, attend BACKSPACE_REPEAT_DELAY, puis efface a chaque intervalle. au relachement, la memoire est remise a 0.
+// fonction qui decide si la touche retour maintenu doit effacer un caractere a cette image.
+// efface tout de suite a l'appui, attend BACKSPACE_REPEAT_DELAY, puis efface a chaque intervalle.Et au relachement, la memoire est remise a 0.
 fn should_erase_now(
     is_down: bool,
     now: f64,
