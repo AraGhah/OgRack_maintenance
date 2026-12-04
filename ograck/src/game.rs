@@ -22,7 +22,7 @@ pub enum GameState {
     Playing,
 }
 
-/// Champ qui a le focus dans la scène héberger/rejoindre
+/// Champ qui a le focus dans la scene heberger et rejoindre
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum HostJoinFocus {
     Identifier,
@@ -54,7 +54,7 @@ impl MovementSpeed {
     }
 }
 
-/// Toutes les données du jeu
+/// Toutes les donnees du jeu
 pub struct Game {
     state: GameState,
     intro_started_at: f64,
@@ -88,7 +88,7 @@ pub struct Game {
     pub direction: (i32, i32),
 }
 
-/// État d'un joueur dans la salle d'attente
+/// Etat d'un joueur dans la salle d'attente
 #[derive(Clone, Copy, Default)]
 pub struct LobbyPlayer {
     pub is_ready: bool,
@@ -127,7 +127,7 @@ impl Game {
         }
     }
 
-    /// Met à jour les interactions du jeu en fonction de la scène courante
+    /// Met a jour les interactions du jeu en fonction de la scene courante
     pub fn update(&mut self, input: &Input) {
         match self.state {
             GameState::Intro => states::intro::update(self, input),
@@ -137,23 +137,23 @@ impl Game {
         }
     }
 
-    /// Retourne l'état du jeu
+    /// Retourne l'etat du jeu
     pub fn get_state(&self) -> GameState {
         self.state
     }
 
-    /// Renvoie le temps écoulé (secondes) depuis le début de l'intro
+    /// Renvoie le temps ecoule (secondes) depuis le debut de l'intro
     pub fn intro_elapsed(&self) -> f32 {
         (macroquad::time::get_time() - self.intro_started_at) as f32
     }
 
-    /// Change l'état du jeu
+    /// Change l'etat du jeu
     pub fn set_state(&mut self, state: GameState) {
         self.state = state;
     }
 }
 
-/// Entrées présentement détectées
+/// Entrees presentement detectees
 #[derive(Default)]
 pub struct Input {
     pub start: bool,
@@ -167,6 +167,6 @@ pub struct Input {
     pub tab: bool,
     pub character: Option<char>,
     pub escape: bool,
-    // Vrai pour toujours dès que la manette a été utilisée une fois (A4, signal pour A5)
+    // Vrai pour toujours des que la manette a ete utilisee une fois (A4, signal pour A5)
     pub gamepad_used: bool,
 }

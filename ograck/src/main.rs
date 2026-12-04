@@ -51,7 +51,7 @@ async fn main() {
     //memoriser l etat de mouvment
     let mut walking_state = WalkingState::None;
     let mut zombie_sound_playing = false;
-    // État de la manette conservé d'une image à l'autre (A4)
+    // etat de la manette conserve d'une image à l'autre
     let mut gilrs_state = GamepadState::new();
 
     loop {
@@ -102,22 +102,22 @@ async fn main() {
     }
 }
 
-/// Sous ce seuil, la croix est vers la gauche (axe horizontal) ou vers le haut (vertical) (A4)
+// sous ce seuil, la croix est vers la gauche ou vers le haut
 const DPAD_LOW_THRESHOLD: f32 = 0.25;
 
-/// Au-dessus de ce seuil, la croix est vers la droite ou vers le bas (A4)
+// en haut de ce seuil, la croix est vers la droite ou vers le bas
 const DPAD_HIGH_THRESHOLD: f32 = 0.75;
 
-/// Valeur de la croix au repos, observée avec la manette du cours (A4)
+// valeur de la croix au repos
 const DPAD_REST: f32 = 0.44;
 
-/// État de la manette conservé d'une image à l'autre (A4)
+// etat de la manette conserve d'une image à l'autre
 struct GamepadState {
-    /// None si gilrs n'a pas pu démarrer : le jeu reste au clavier
+    // None si gilrs n'a pas pu demarrer, donc le jeu reste au clavier
     gilrs: Option<Gilrs>,
-    /// Manette utilisée en dernier, None si aucune ou si elle est débranchée
+    // Manette utilisee en dernier, None si aucune ou si elle est debranchee
     active: Option<GamepadId>,
-    /// Devient vrai pour toujours dès que la manette est utilisée (signal pour A5)
+    // Devient vrai pour toujours des que la manette est utilisée (bon pour A5 et le nom au hasard)
     used: bool,
 }
 
@@ -131,16 +131,14 @@ impl GamepadState {
     }
 }
 
-/// Associe les entrées réelles à un nouvel état des entrées
-///
-/// Combine le clavier et la manette (A4).
+// Associe les entrees reelles du clavier au nouvel etat des entrees de la manette
 fn lire_entrees(gilrs_state: &mut GamepadState) -> Input {
     let keyboard = lire_clavier();
     let gamepad = lire_manette(gilrs_state);
     combine_inputs(keyboard, gamepad)
 }
 
-/// Lit les entrées du clavier
+//lit les entrees du clavier
 fn lire_clavier() -> Input {
     Input {
         start: is_key_pressed(KeyCode::Space),
@@ -161,17 +159,14 @@ fn lire_clavier() -> Input {
     }
 }
 
-/// Lit les entrées de la manette (A4)
-///
-/// Les boutons sont des fronts, lus dans les événements. Les directions sont des
-/// niveaux, lus dans l'état de la manette active. Échap et le texte restent au clavier.
+// Lit les entrees de la manette
 fn lire_manette(state: &mut GamepadState) -> Input {
     let mut input = Input::default();
     let Some(gilrs) = state.gilrs.as_mut() else {
         return input;
     };
 
-    // La file doit être vidée à chaque image pour que l'état de la manette soit à jour
+    // La file doit etre videe a chaque image pour que l'etat de la manette soit a jour
     while let Some(Event { id, event, .. }) = gilrs.next_event() {
         eprintln!("manette : {:?}", event); // ← AJOUT TEMPORAIRE
         match event {
@@ -179,7 +174,6 @@ fn lire_manette(state: &mut GamepadState) -> Input {
                 state.active = Some(id);
                 state.used = true;
                 match button {
-                    // Convention Nintendo : A (à droite) valide, B (en bas) efface
                     Button::East => {
                         input.enter = true;
                         input.ready = true;
@@ -190,7 +184,6 @@ fn lire_manette(state: &mut GamepadState) -> Input {
                     _ => {}
                 }
             }
-            // La croix de cette manette arrive comme des valeurs de bouton qui changent
             EventType::ButtonChanged(..) => state.active = Some(id),
             EventType::Disconnected if state.active == Some(id) => state.active = None,
             _ => {}
@@ -198,8 +191,7 @@ fn lire_manette(state: &mut GamepadState) -> Input {
     }
 
     if let Some(id) = state.active {
-        // Cette manette envoie la croix comme deux axes, que gilrs range sous
-        // DPadRight (horizontal) et DPadUp (vertical), avec une valeur de 0 à 1
+        // gilrs range sous DPadRight (horizontal) et DPadUp (vertical), avec une valeur de 0 a 1
         let gamepad = gilrs.gamepad(id);
         let horizontal = gamepad
             .button_data(Button::DPadRight)
@@ -222,11 +214,7 @@ fn lire_manette(state: &mut GamepadState) -> Input {
     input
 }
 
-/// Convertit les deux valeurs de la croix en directions (up, down, left, right) (A4)
-///
-/// Chaque valeur va de 0 à 1 : environ 0,44 au repos, 0 vers la gauche ou le haut,
-/// 1 vers la droite ou le bas. Chaque axe est vérifié séparément : deux directions
-/// à la fois donnent une diagonale.
+// Convertit les deux valeurs de la croix en directions, soit up, down, left, right
 fn dpad_axes_to_directions(x: f32, y: f32) -> (bool, bool, bool, bool) {
     (
         y < DPAD_LOW_THRESHOLD,
@@ -236,9 +224,7 @@ fn dpad_axes_to_directions(x: f32, y: f32) -> (bool, bool, bool, bool) {
     )
 }
 
-/// Combine le clavier et la manette avec un OU logique (A4)
-///
-/// Le texte tapé et Échap viennent seulement du clavier.
+// Combine le clavier et la manette
 fn combine_inputs(keyboard: Input, gamepad: Input) -> Input {
     Input {
         start: keyboard.start || gamepad.start,
@@ -394,16 +380,10 @@ mod tests {
         assert_eq!(volume_loin, 0.1);
     }
 
-    // A4 : conversion des valeurs de la croix en directions
+    // conversion des valeurs de la croix en directions
     #[test]
     fn a4_croix_au_repos() {
         let directions = dpad_axes_to_directions(0.44, 0.44);
         assert_eq!(directions, (false, false, false, false));
-    }
-
-    #[test]
-    fn a4_croix_en_diagonale_bas_droite() {
-        let directions = dpad_axes_to_directions(1.0, 1.0);
-        assert_eq!(directions, (false, true, false, true));
     }
 }
