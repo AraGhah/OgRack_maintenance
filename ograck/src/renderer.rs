@@ -1,6 +1,7 @@
 use crate::assets::Assets;
 use crate::game::{Game, GameState, HostJoinFocus};
 
+use crate::board::Board;
 use macroquad::color::{BLACK, Color, DARKGRAY, LIGHTGRAY, ORANGE, PINK, RED, SKYBLUE, WHITE};
 use macroquad::math::vec2;
 use macroquad::shapes::{draw_circle, draw_rectangle};
@@ -9,8 +10,8 @@ use macroquad::texture::{DrawTextureParams, draw_texture_ex};
 use macroquad::time::get_time;
 use macroquad::window::{screen_height, screen_width};
 
-/// Dessine la scène courante
-///
+/// Dessine la scène courante 
+/// 
 /// L'affichage dépend de l'état du jeu et utilise les ressources fournies
 /// comme argument.
 pub fn draw(game: &Game, assets: &Assets) {
@@ -81,12 +82,7 @@ fn draw_intro(game: &Game, assets: &Assets) {
 
     let fade_color = Color::new(1.0, 1.0, 1.0, alpha);
 
-    let insert_dims = measure_text(
-        "Appuyer sur ENTER pour jouer",
-        Some(&assets.comic_font),
-        20,
-        1.0,
-    );
+    let insert_dims = measure_text("Appuyer sur ENTER pour jouer", Some(&assets.comic_font), 20, 1.0);
 
     draw_text_with_outline(
         "Appuyer sur ENTER pour jouer",
@@ -160,7 +156,7 @@ fn draw_host_join(game: &Game, assets: &Assets) {
 
     if let Some(error) = &game.connection_error {
         let error_dims = measure_text(error, Some(&assets.comic_font), 18, 1.0);
-
+        
         draw_text_with_outline(
             error,
             (screen_width() - error_dims.width) / 2.0,
@@ -282,7 +278,6 @@ fn draw_lobby(game: &Game, assets: &Assets) {
     };
 
     let address_label_dims = measure_text(address_label, Some(&assets.comic_font), 15, 1.0);
-    let ip_dims = measure_text("255.255.255.255", Some(&assets.comic_font), 25, 1.0);
 
     draw_text_with_outline(
         address_label,
@@ -292,29 +287,6 @@ fn draw_lobby(game: &Game, assets: &Assets) {
         15,
         WHITE,
     );
-
-    if !game.is_host && game.client.is_none() {
-        draw_rounded_filled_rectangle(
-            80.0 - 10.0,
-            screen_height() / 6.0 - 25.0,
-            ip_dims.width + 30.0,
-            35.0,
-            8.0,
-            ORANGE,
-        );
-        let text_dims = measure_text(&game.input_ip, Some(&assets.comic_font), 25, 1.0);
-        let alpha = (get_time() * 4.0).sin() as f32 * 0.5 + 0.5;
-        let fade_color = Color::new(1.0, 1.0, 1.0, alpha);
-
-        draw_text_with_outline(
-            "|",
-            80.0 + text_dims.width + 3.0,
-            screen_height() / 6.0,
-            &assets.comic_font,
-            25,
-            fade_color,
-        ); // Copie du code du prof pour faire un curseur clignotant (appuyer sur entrer)
-    }
 
     draw_text_with_outline(
         if game.is_host {
@@ -393,7 +365,7 @@ fn draw_lobby(game: &Game, assets: &Assets) {
     if game.is_host {
         let all_ready = !game.lobby_players.is_empty()
             && game.lobby_players.values().all(|player| player.is_ready);
-
+        
         draw_text_with_outline(
             if all_ready {
                 "SPACE : lancer la partie"
@@ -409,6 +381,51 @@ fn draw_lobby(game: &Game, assets: &Assets) {
     }
 }
 
+fn calculer_luminosite(game: &Game, board: &Board, x: usize, y: usize) -> f32 {
+    let delta_x = x as f32 - game.position[0].round();
+    let delta_y = y as f32 - game.position[1].round();
+    let distance = (delta_x * delta_x + delta_y * delta_y).sqrt(); // code du prof
+
+    let direction_x = game.direction.0 as f32;
+    let direction_y = game.direction.1 as f32;
+
+    let direction_longueur = (direction_x * direction_x + direction_y * direction_y).sqrt();
+
+    let produit_scalaire = delta_x * direction_x + delta_y * direction_y; // produit scalaire utiliser pour verifier si le joueur est devant ou derrière la tuile
+    let est_devant = produit_scalaire >= distance * direction_longueur * 0.7071; // limite la vision a 90 degrés devant le joueur
+
+    let mut obstacle = false;
+
+    if !game.is_zombie && est_devant && distance <= 8.0 {
+        // eu recours a l'IA pour cette partie
+        let etapes = (distance * 4.0).ceil() as usize;
+
+        for i in 1..etapes {
+            let progression = i as f32 / etapes as f32;
+
+            let case_x = (game.position[0].round() + delta_x * progression).round() as usize;
+            let case_y = (game.position[1].round() + delta_y * progression).round() as usize;
+
+            if (case_x, case_y) != (x, y) {
+                if board.is_obstacle(case_x, case_y) == Some(true) {
+                    obstacle = true;
+                    break;
+                }
+            }
+        }
+    }
+
+    let luminosite = if game.is_zombie {
+        1.0
+    } else if distance <= 8.0 && est_devant && !obstacle {
+        ((8.0 - distance) / 7.0).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+
+    return luminosite;
+}
+
 /// Dessine la scène d'action
 fn draw_playing(game: &Game, assets: &Assets) {
     if let Some(board) = &game.board {
@@ -420,11 +437,13 @@ fn draw_playing(game: &Game, assets: &Assets) {
                     None => continue,
                 };
 
+                let luminosite = calculer_luminosite(game, board, x, y);
+
                 draw_texture_ex(
                     texture,
                     x as f32 * crate::game::TILE_SIZE as f32,
                     y as f32 * crate::game::TILE_SIZE as f32,
-                    WHITE,
+                    Color::new(luminosite, luminosite, luminosite, 1.0),
                     DrawTextureParams {
                         dest_size: Some(vec2(
                             crate::game::TILE_SIZE as f32,
@@ -468,6 +487,12 @@ fn draw_playing(game: &Game, assets: &Assets) {
                 continue;
             }
 
+            let luminosite = calculer_luminosite(game, board, *x, *y);
+
+            if luminosite == 0.0 {
+                continue;
+            }
+
             let texture = if game
                 .other_player_zombie_states
                 .get(id)
@@ -483,7 +508,7 @@ fn draw_playing(game: &Game, assets: &Assets) {
                 texture,
                 *x as f32 * crate::game::TILE_SIZE as f32,
                 *y as f32 * crate::game::TILE_SIZE as f32,
-                WHITE,
+                Color::new(luminosite, luminosite, luminosite, 1.0),
                 DrawTextureParams {
                     dest_size: Some(vec2(
                         crate::game::TILE_SIZE as f32,
