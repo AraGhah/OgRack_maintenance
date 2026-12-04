@@ -14,6 +14,8 @@ pub struct Assets {
     pub zombie: Texture2D,
     pub wall: Texture2D,
     pub ground: Texture2D,
+    pub human_footsteps_sound: Sound,
+    pub zombie_groaning_sound: Sound,
 }
 
 impl Assets {
@@ -36,6 +38,10 @@ impl Assets {
         let wall = load_texture("./assets/wall.png").await.unwrap();
         let ground = load_texture("./assets/ground.png").await.unwrap();
 
+
+        let human_footsteps_sound = load_sound("./assets/human_footsteps_sound_effect.wav").await.unwrap();
+        let zombie_groaning_sound = load_sound("./assets/zombie_groaning_sound_effect.wav").await.unwrap();
+
         Self {
             intro_music,
             frog_font,
@@ -47,6 +53,8 @@ impl Assets {
             zombie,
             wall,
             ground,
+            human_footsteps_sound,
+            zombie_groaning_sound
         }
     }
 }

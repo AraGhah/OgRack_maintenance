@@ -30,6 +30,14 @@ pub enum HostJoinFocus {
     Join,
 }
 
+///Etat de joueur
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WalkingState {
+    None,
+    Human,
+    Zombie,
+}
+
 /// Vitesses de déplacement du personnage
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum MovementSpeed {
@@ -76,6 +84,8 @@ pub struct Game {
     pub server: Option<Arc<Server>>,
     pub board: Option<Board>,
     pub obstacles_requested: bool,
+
+    pub direction: (i32, i32),
 }
 
 /// État d'un joueur dans la salle d'attente
@@ -113,6 +123,7 @@ impl Game {
             server: None,
             board: None,
             obstacles_requested: false,
+            direction: (0, 0),
         }
     }
 
