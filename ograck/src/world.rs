@@ -249,7 +249,6 @@ fn run(server: Arc<Server>, shutdown: Receiver<()>) -> io::Result<()> {
 }
 
 /// Détermine si la partie peut être lancée
-///
 /// Une partie peut être lancée par le joueur qui héberge la partie si tous les
 /// joueurs sont prêts.
 fn can_start_game(requester_id: &str, players: &HashMap<String, PlayerState>) -> bool {

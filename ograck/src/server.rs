@@ -103,8 +103,7 @@ impl Server {
     }
 
     // Indique au serveur que la partie commence ou se termine (C11)
-    /// Some(joueurs admis) au lancement, donc seulement ces joueurs pourront revenir.
-    /// None à la fin de la partie, donc le serveur accepte de nouveau tout le monde.
+
     pub fn set_game_started(&self, admitted_players: Option<HashSet<String>>) -> io::Result<()> {
         self.commands
             .send(ServerCommand::SetGameStarted(admitted_players))
@@ -221,7 +220,7 @@ fn run(
                         Message::NETKeepAlive { id } => {
                             //log si le client est toujours actif
                             log::debug!("Le serveur recoit le keep-alive de {}", id);
-                            // C11 : après le lancement, un inconnu est ignoré en silence
+                            // apres le lancement, un inconnu est ignore
                             if can_join_game(game_started, admitted_players.contains(&id)) {
                                 clients.insert(
                                     id,
@@ -237,7 +236,7 @@ fn run(
                             if is_full(&clients) {
                                 socket.send_to(&Message::NETServerFull.serialize(), address)?;
                             } else if !can_join_game(game_started, false) {
-                                // un identifiant généré est toujours nouveau (C11)
+                                // un identifiant genere est toujours nouveau
                                 socket.send_to(
                                     &Message::NETGameAlreadyStarted.serialize(),
                                     address,
@@ -368,9 +367,8 @@ fn is_full(clients: &HashMap<String, ClientInfo>) -> bool {
     clients.len() >= MAX_PLAYERS
 }
 
-// Verifie si un joueur peut entrer dans la partie (C11)
-// Avant le lancement, tout le monde peut entrer. Apres, seuls les joueurs admis au
-// lancement peuvent revenir, par exemple après 500 ms sans keep-alive.
+// Verifie si un joueur peut entrer dans la partie
+// Apres le lancement, seuls les joueurs admis au lancement peuvent revenir
 fn can_join_game(game_started: bool, is_known_player: bool) -> bool {
     !game_started || is_known_player
 }
