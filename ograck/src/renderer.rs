@@ -1,5 +1,5 @@
 use crate::assets::Assets;
-use crate::game::{Game, GameState, HostJoinFocus};
+use crate::game::{Game, GameState, HostJoinFocus, ROUNDS_PER_GAME};
 
 use crate::board::Board;
 use macroquad::color::{BLACK, Color, DARKGRAY, LIGHTGRAY, ORANGE, PINK, RED, SKYBLUE, WHITE};
@@ -10,8 +10,8 @@ use macroquad::texture::{DrawTextureParams, draw_texture_ex};
 use macroquad::time::get_time;
 use macroquad::window::{screen_height, screen_width};
 
-/// Dessine la scène courante 
-/// 
+/// Dessine la scène courante
+///
 /// L'affichage dépend de l'état du jeu et utilise les ressources fournies
 /// comme argument.
 pub fn draw(game: &Game, assets: &Assets) {
@@ -82,7 +82,12 @@ fn draw_intro(game: &Game, assets: &Assets) {
 
     let fade_color = Color::new(1.0, 1.0, 1.0, alpha);
 
-    let insert_dims = measure_text("Appuyer sur ENTER pour jouer", Some(&assets.comic_font), 20, 1.0);
+    let insert_dims = measure_text(
+        "Appuyer sur ENTER pour jouer",
+        Some(&assets.comic_font),
+        20,
+        1.0,
+    );
 
     draw_text_with_outline(
         "Appuyer sur ENTER pour jouer",
@@ -156,7 +161,7 @@ fn draw_host_join(game: &Game, assets: &Assets) {
 
     if let Some(error) = &game.connection_error {
         let error_dims = measure_text(error, Some(&assets.comic_font), 18, 1.0);
-        
+
         draw_text_with_outline(
             error,
             (screen_width() - error_dims.width) / 2.0,
@@ -365,7 +370,7 @@ fn draw_lobby(game: &Game, assets: &Assets) {
     if game.is_host {
         let all_ready = !game.lobby_players.is_empty()
             && game.lobby_players.values().all(|player| player.is_ready);
-        
+
         draw_text_with_outline(
             if all_ready {
                 "SPACE : lancer la partie"
@@ -518,6 +523,28 @@ fn draw_playing(game: &Game, assets: &Assets) {
                 },
             );
         }
+    }
+    // C10 : numéro de manche et fin de partie
+    draw_text_with_outline(
+        &format!("Manche {} / {}", game.round, ROUNDS_PER_GAME),
+        20.0,
+        30.0,
+        &assets.comic_font,
+        18,
+        WHITE,
+    );
+
+    if game.game_over {
+        let text = "Partie terminée ! Appuyer sur ESCAPE pour quitter";
+        let dims = measure_text(text, Some(&assets.comic_font), 28, 1.0);
+        draw_text_with_outline(
+            text,
+            (screen_width() - dims.width) / 2.0,
+            screen_height() / 2.0,
+            &assets.comic_font,
+            28,
+            ORANGE,
+        );
     }
 }
 

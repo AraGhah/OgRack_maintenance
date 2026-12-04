@@ -56,6 +56,10 @@ pub enum Message {
     },
     S2CStartGame,
     S2CZombify, // zombification du joueur
+    S2CRoundState {
+        round: usize,
+        game_over: bool,
+    }, // état de la manche (C10)
 }
 
 impl Message {
@@ -91,6 +95,9 @@ impl Message {
             } => format!("*LOBBY|{}|{}|{}", id, is_ready, is_host).into_bytes(),
             Message::S2CStartGame => "GAME".to_string().into_bytes(),
             Message::S2CZombify => "ZOMB".to_string().into_bytes(),
+            Message::S2CRoundState { round, game_over } => {
+                format!("ROUND|{}|{}", round, game_over).into_bytes()
+            }
         }
     }
 
@@ -163,6 +170,10 @@ impl Message {
             }),
             "GAME" if parts.len() == 1 => Some(Message::S2CStartGame),
             "ZOMB" if parts.len() == 1 => Some(Message::S2CZombify),
+            "ROUND" if parts.len() == 3 => Some(Message::S2CRoundState {
+                round: parts[1].parse().ok()?,
+                game_over: parts[2].parse().ok()?,
+            }),
             _ => None,
         }
     }

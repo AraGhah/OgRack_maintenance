@@ -12,6 +12,7 @@ pub mod states;
 pub const WINDOW_WIDTH: usize = 1104;
 pub const WINDOW_HEIGHT: usize = 736;
 pub const TILE_SIZE: usize = 16;
+pub const ROUNDS_PER_GAME: usize = 3; // C10 : nombre de manches dans une partie
 
 /// Les différents états du jeu
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -84,6 +85,8 @@ pub struct Game {
     pub server: Option<Arc<Server>>,
     pub board: Option<Board>,
     pub obstacles_requested: bool,
+    pub round: usize,
+    pub game_over: bool,
 
     pub direction: (i32, i32),
 }
@@ -123,6 +126,8 @@ impl Game {
             server: None,
             board: None,
             obstacles_requested: false,
+            round: 1,
+            game_over: false,
             direction: (0, 0),
         }
     }
