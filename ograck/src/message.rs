@@ -56,7 +56,9 @@ pub enum Message {
         is_host: bool,
     },
     S2CStartGame,
-    S2CZombify, // zombification du joueur
+    S2CZombify,        // zombification du joueur
+    NETServerAlive,    // le serveur est en vie
+    NETServerShutdown, // le serveur est en train de s'arrêter
 }
 
 impl Message {
@@ -93,6 +95,8 @@ impl Message {
             } => format!("*LOBBY|{}|{}|{}", id, is_ready, is_host).into_bytes(),
             Message::S2CStartGame => "GAME".to_string().into_bytes(),
             Message::S2CZombify => "ZOMB".to_string().into_bytes(),
+            Message::NETServerAlive => "SERVER_ALIVE".to_string().into_bytes(),
+            Message::NETServerShutdown => "SERVER_SHUTDOWN".to_string().into_bytes(),
         }
     }
 
@@ -166,6 +170,8 @@ impl Message {
             }),
             "GAME" if parts.len() == 1 => Some(Message::S2CStartGame),
             "ZOMB" if parts.len() == 1 => Some(Message::S2CZombify),
+            "SERVER_ALIVE" if parts.len() == 1 => Some(Message::NETServerAlive),
+            "SERVER_SHUTDOWN" if parts.len() == 1 => Some(Message::NETServerShutdown),
             _ => None,
         }
     }

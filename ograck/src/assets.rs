@@ -1,21 +1,20 @@
-use macroquad::audio::{Sound, load_sound};
+use macroquad::audio::{Sound, load_sound, stop_sound};
 use macroquad::text::{Font, load_ttf_font};
 use macroquad::texture::{Texture2D, load_texture};
-
 /// Ressources (images et sons)
 pub struct Assets {
-    pub intro_music: Sound,
-    pub frog_font: Font,
+    pub intro_music: Option<Sound>,
+    pub frog_font: Option<Font>,
     pub comic_font: Font,
-    pub intro_background: Texture2D,
-    pub host_join_background: Texture2D,
-    pub lobby_background: Texture2D,
-    pub human: Texture2D,
-    pub zombie: Texture2D,
-    pub wall: Texture2D,
-    pub ground: Texture2D,
-    pub human_footsteps_sound: Sound,
-    pub zombie_groaning_sound: Sound,
+    pub intro_background: Option<Texture2D>,
+    pub host_join_background: Option<Texture2D>,
+    pub lobby_background: Option<Texture2D>,
+    pub human: Option<Texture2D>,
+    pub zombie: Option<Texture2D>,
+    pub wall: Option<Texture2D>,
+    pub ground: Option<Texture2D>,
+    pub human_footsteps_sound: Option<Sound>,
+    pub zombie_groaning_sound: Option<Sound>,
 }
 
 impl Assets {
@@ -31,30 +30,122 @@ impl Assets {
             .unwrap();
 
         let intro_background = load_texture("./assets/runner1.png").await.unwrap();
-        let host_join_background = load_texture("./assets/runner2.png").await.unwrap();
-        let lobby_background = load_texture("./assets/runner3.png").await.unwrap();
-        let human = load_texture("./assets/human.png").await.unwrap();
-        let zombie = load_texture("./assets/zombie.png").await.unwrap();
-        let wall = load_texture("./assets/wall.png").await.unwrap();
-        let ground = load_texture("./assets/ground.png").await.unwrap();
-
-
-        let human_footsteps_sound = load_sound("./assets/human_footsteps_sound_effect.wav").await.unwrap();
-        let zombie_groaning_sound = load_sound("./assets/zombie_groaning_sound_effect.wav").await.unwrap();
-
         Self {
-            intro_music,
-            frog_font,
+            intro_music: Some(intro_music),
+            frog_font: Some(frog_font),
             comic_font,
-            intro_background,
-            host_join_background,
-            lobby_background,
-            human,
-            zombie,
-            wall,
-            ground,
-            human_footsteps_sound,
-            zombie_groaning_sound
+            intro_background: Some(intro_background),
+            host_join_background: None,
+            lobby_background: None,
+            human: None,
+            zombie: None,
+            wall: None,
+            ground: None,
+            human_footsteps_sound: None,
+            zombie_groaning_sound: None,
         }
+    }
+
+    //charger l'image de debut
+    pub async fn load_host_join(&mut self) {
+        if self.host_join_background.is_none() {
+            let backround = load_texture("./assets/runner2.png").await.unwrap();
+            self.host_join_background = Some(backround);
+        }
+    }
+    //Charger l'image de lobby
+    pub async fn load_lobby(&mut self) {
+        if self.lobby_background.is_none() {
+            let background = load_texture("./assets/runner3.png").await.unwrap();
+            self.lobby_background = Some(background);
+        }
+    }
+
+    //Charge une ressource de partie par appel
+    //Retourne un true quand toutes les ressources sont charges
+    pub async fn charge_next_playing(&mut self) -> bool {
+        if self.human.is_none() {
+            self.human = Some(load_texture("./assets/human.png").await.unwrap());
+        } else if self.zombie.is_none() {
+            self.zombie = Some(load_texture("./assets/zombie.png").await.unwrap());
+        } else if self.wall.is_none() {
+            self.wall = Some(load_texture("./assets/wall.png").await.unwrap());
+        } else if self.ground.is_none() {
+            self.ground = Some(load_texture("./assets/ground.png").await.unwrap());
+        } else if self.human_footsteps_sound.is_none() {
+            self.human_footsteps_sound = Some(
+                load_sound("./assets/human_footsteps_sound_effect.wav")
+                    .await
+                    .unwrap(),
+            );
+        } else if self.zombie_groaning_sound.is_none() {
+            self.zombie_groaning_sound = Some(
+                load_sound("./assets/zombie_groaning_sound_effect.wav")
+                    .await
+                    .unwrap(),
+            );
+        }
+
+        self.playing_assets_loaded().await
+    }
+    pub async fn playing_assets_loaded(&self) -> bool {
+        let ressources = [
+            self.human.is_some(),
+            self.zombie.is_some(),
+            self.wall.is_some(),
+            self.ground.is_some(),
+            self.human_footsteps_sound.is_some(),
+            self.zombie_groaning_sound.is_some(),
+        ];
+        for charged_ressources in ressources {
+            if !charged_ressources {
+                return false;
+            }
+        }
+        true
+    }
+
+    //liberer les ressources propres a l'intro
+    pub async fn uncharge_intro(&mut self) {
+        self.intro_background = None;
+        self.frog_font = None;
+    }
+
+    pub async fn uncharge_host_join(&mut self) {
+        self.host_join_background = None;
+    }
+    pub async fn uncharge_lobby(&mut self) {
+        self.lobby_background = None;
+    }
+
+    pub async fn uncharge_intro_music(&mut self) {
+        match &self.intro_music {
+            Some(music) => {
+                stop_sound(music);
+            }
+            None => {}
+        }
+        self.intro_music = None;
+    }
+    pub async fn uncharge_playing(&mut self) {
+        match &self.human_footsteps_sound {
+            Some(sound) => {
+                stop_sound(sound);
+            }
+            None => {}
+        }
+        match &self.zombie_groaning_sound {
+            Some(sound) => {
+                stop_sound(sound);
+            }
+            None => {}
+        }
+
+        self.human_footsteps_sound = None;
+        self.zombie_groaning_sound = None;
+        self.human = None;
+        self.zombie = None;
+        self.wall = None;
+        self.ground = None;
     }
 }

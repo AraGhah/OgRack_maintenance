@@ -1,3 +1,6 @@
+use crate::board::Board;
+use crate::message::Message;
+use crate::server::Server;
 /// Monde dans lequel les joueurs évoluent.
 ///
 /// Le monde est autoritaire en ce sens qu'il détient la vérité sur l'état général de
@@ -15,10 +18,6 @@ use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
-
-use crate::board::Board;
-use crate::message::Message;
-use crate::server::Server;
 
 const WORLD_TICK: Duration = Duration::from_millis(20);
 const INITIAL_ZOMBIE_DELAY: Duration = Duration::from_secs(10);
@@ -168,13 +167,35 @@ fn run(server: Arc<Server>, shutdown: Receiver<()>) -> io::Result<()> {
                     }
                 }
                 Message::C2SStartGame { id } => {
-                    if can_start_game(&id, &players) {
-                        if !game_started {
-                            simulation_started = Some(Instant::now());
-                            // C11 : prévient le serveur et lui donne les joueurs admis
-                            server.set_game_started(Some(players.keys().cloned().collect()))?;
+                    if !game_started && can_start_game(&id, &players) {
+                        let mut positions = Vec::new();
+
+                        //Calculer une position pour chaque joueur
+                        for _ in 0..players.len() {
+                            match board.initial_position(&positions) {
+                                //trouver une position pour chaque joueur
+                                Some(position) => positions.push(position),
+                                None => {
+                                    eprintln!(
+                                        "Impossible de trouver une position initiale pour un joueur"
+                                    );
+                                    break;
+                                }
+                            }
                         }
 
+                        //Ne pas demarrer si un joueur na pas de tuile
+                        if positions.len() != players.len() {
+                            eprintln!("Pas assez de tuiles libres");
+                            continue;
+                        }
+
+                        let mut index = 0;
+                        for player in players.values_mut() {
+                            player.position = Some(positions[index]);
+                            index += 1;
+                        }
+                        simulation_started = Some(Instant::now());
                         game_started = true;
                     }
 
@@ -190,19 +211,20 @@ fn run(server: Arc<Server>, shutdown: Receiver<()>) -> io::Result<()> {
                     server.send_to_one(&id, &Message::S2CObstacles { obstacles })?;
 
                     for (player_id, player) in &players {
-                        if player_id != &id
-                            && let Some((x, y)) = player.position
-                        {
-                            server.send_to_one(
-                                &id,
-                                &Message::S2CPosition {
-                                    id: player_id.clone(),
-                                    x,
-                                    y,
-                                },
-                            )?;
-                        }
+                        match player.position {
+                            Some((x, y)) => {
+                                server.send_to_one(
+                                    &id,
+                                    &Message::S2CPosition {
+                                        id: player_id.clone(),
+                                        x,
+                                        y,
+                                    },
+                                )?;
+                            }
 
+                            None => {}
+                        }
                         server.send_to_one(
                             &id,
                             &Message::S2CZombieState {
@@ -249,6 +271,7 @@ fn run(server: Arc<Server>, shutdown: Receiver<()>) -> io::Result<()> {
 }
 
 /// Détermine si la partie peut être lancée
+///
 /// Une partie peut être lancée par le joueur qui héberge la partie si tous les
 /// joueurs sont prêts.
 fn can_start_game(requester_id: &str, players: &HashMap<String, PlayerState>) -> bool {

@@ -20,6 +20,7 @@ pub enum GameState {
     HostJoin,
     Lobby,
     Playing,
+    Disconnected,
 }
 
 /// Champ qui a le focus dans la scène héberger/rejoindre
@@ -88,6 +89,7 @@ pub struct Game {
     pub direction: (i32, i32),
     // vrai des que le premier nom au hasard a ete donne, pour ne le faire qu'une fois (pour A5)
     pub initial_random_name_done: bool,
+    pub initial_position_received: bool,
 }
 
 /// État d'un joueur dans la salle d'attente
@@ -127,6 +129,7 @@ impl Game {
             obstacles_requested: false,
             direction: (0, 0),
             initial_random_name_done: false,
+            initial_position_received: false,
         }
     }
 
@@ -137,6 +140,7 @@ impl Game {
             GameState::HostJoin => states::host_join::update(self, input),
             GameState::Lobby => states::lobby::update(self, input),
             GameState::Playing => states::playing::update(self, input),
+            GameState::Disconnected => {}
         }
     }
 

@@ -13,7 +13,8 @@ const LOBBY_STATE_RETRY_SECONDS: f64 = 0.5;
 pub fn update(game: &mut Game, input: &Input) {
     if game.client.is_none() {
         if let Some(key) = input.character
-            && (key.is_ascii_digit() || key == '.') {
+            && (key.is_ascii_digit() || key == '.')
+        {
             game.input_ip.push(key);
         }
 
@@ -87,12 +88,14 @@ pub fn update(game: &mut Game, input: &Input) {
                 game.set_state(GameState::Playing);
                 return;
             }
+            Err(error) => {
+                eprintln!("Échec de mise à jour de la salle d'attente : {error}");
+                game.set_state(GameState::Disconnected);
+                return;
+            }
+
             Ok(Some(_)) => {}
             Ok(None) => break,
-            Err(error) => {
-                eprintln!("Échec de mise à jour de la salle d'attente: {error}");
-                break;
-            }
         }
     }
 
