@@ -1,8 +1,9 @@
 use super::super::{Game, Input};
 use crate::board::Board;
-use crate::game::MovementSpeed;
+use crate::game::{MovementSpeed, build_leaderboard};
 use crate::message::Message;
 use macroquad::time::get_frame_time;
+use std::time::Instant;
 
 /// Gère les interactions de la scène d'action
 pub fn update(game: &mut Game, input: &Input) {
@@ -11,7 +12,7 @@ pub fn update(game: &mut Game, input: &Input) {
             let request = Message::C2SObstacles {
                 id: game.my_id.clone(),
             };
-            
+
             match client.send(&request) {
                 Ok(()) => game.obstacles_requested = true,
                 Err(error) => eprintln!("Échec de récupération des obstacles: {error}"),
@@ -60,6 +61,14 @@ pub fn update(game: &mut Game, input: &Input) {
                     game.movement_speed = MovementSpeed::Slow;
                     game.is_zombie = true;
                 }
+                Ok(Some(Message::S2CScoreboard { round, entries })) => {
+                    // les 5 secondes demarrent seulement pour le classement d'une nouvelle manche
+                    if game.scoreboard_round != Some(round) {
+                        game.scoreboard_round = Some(round);
+                        game.scoreboard_received_at = Some(Instant::now());
+                    }
+                    game.scoreboard = build_leaderboard(entries);
+                }
                 Ok(Some(_)) => {}
                 Ok(None) => break,
                 Err(error) => {
@@ -85,7 +94,7 @@ pub fn update(game: &mut Game, input: &Input) {
 
             if let Some(target) = game.movement_target {
                 let distance = game.movement_speed.tiles_per_second() * get_frame_time();
-                
+
                 if advance_toward_tile(&mut game.position, target, distance) {
                     game.position = [target.0 as f32, target.1 as f32];
                     game.movement_target = None;
@@ -123,10 +132,10 @@ fn axis_direction(positive: bool, negative: bool) -> isize {
 }
 
 /// Cherche la tuile voisine vers laquelle le personnage peut se déplacer.
-/// 
-/// Tient compte de la direction du personnage. 
+///
+/// Tient compte de la direction du personnage.
 /// Renvoie l'emplacement de la tuile voisine (Some) si elle est libre ou None
-/// si le déplacement est impossible. 
+/// si le déplacement est impossible.
 fn adjacent_empty_tile(
     board: &Board,
     position: [f32; 2],
@@ -157,10 +166,10 @@ fn adjacent_empty_tile(
 }
 
 /// Fait avancer progressivement le joueur vers une tuile cible
-/// 
-/// Si le personnage atteint la tuile cible lors du déplacement, la fonction le place 
+///
+/// Si le personnage atteint la tuile cible lors du déplacement, la fonction le place
 /// sur la tuile et retourne true.
-/// Les déplacements sont en nombres décimaux, les positions sont entières. 
+/// Les déplacements sont en nombres décimaux, les positions sont entières.
 fn advance_toward_tile(position: &mut [f32; 2], target: (usize, usize), distance: f32) -> bool {
     let delta_x = target.0 as f32 - position[0];
     let delta_y = target.1 as f32 - position[1];
