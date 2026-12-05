@@ -65,20 +65,6 @@ impl Board {
         self.is_obstacle(x, y) == Some(false)
     }
 
-    /// Trouve un emplacement libre au hasard
-    pub fn random_empty_tile(&self) -> Option<(usize, usize)> {
-        let available_positions: Vec<usize> = (0..(self.width * self.height))
-            .filter(|number| self.is_empty_tile(number % self.width, number / self.width))
-            .collect();
-        if available_positions.is_empty() {
-            return None;
-        }
-
-        let position = available_positions[rand::random_range(0..available_positions.len())];
-
-        Some((position % self.width, position / self.width))
-    }
-
     /// Convertit une planche de jeu en chaîne de caractères
     pub fn serialize(&self) -> String {
         self.obstacles

@@ -68,9 +68,18 @@ fn draw_disconnected(assets: &Assets) {
 
 /// Dessine la scène d'introduction (écran titre)
 fn draw_intro(game: &Game, assets: &Assets) {
-    draw_cover_background(&assets.intro_background);
+    let background = match &assets.intro_background {
+        Some(background) => background,
+        None => return,
+    };
 
-    let title_dims = measure_text("ograCk!", Some(&assets.frog_font), 90, 1.0);
+    let frog_font = match &assets.frog_font {
+        Some(font) => font,
+        None => return,
+    };
+
+    draw_cover_background(background);
+    let title_dims = measure_text("ograCk!", Some(frog_font), 90, 1.0);
 
     let title_x = (screen_width() - title_dims.width) / 2.0;
     let title_y = (screen_height() - title_dims.height) / 2.0 + title_dims.offset_y + 50.0;
@@ -90,7 +99,7 @@ fn draw_intro(game: &Game, assets: &Assets) {
             title_x + offset_x,
             title_y + offset_y,
             TextParams {
-                font: Some(&assets.frog_font),
+                font: Some(frog_font),
                 font_size: 90,
                 color: BLACK,
                 ..Default::default()
@@ -103,7 +112,7 @@ fn draw_intro(game: &Game, assets: &Assets) {
         title_x,
         title_y,
         TextParams {
-            font: Some(&assets.frog_font),
+            font: Some(frog_font),
             font_size: 90,
             color: WHITE,
             ..Default::default()
@@ -144,8 +153,14 @@ fn draw_intro(game: &Game, assets: &Assets) {
 
 /// Dessine la scène héberger/rejoindre
 fn draw_host_join(game: &Game, assets: &Assets) {
-    draw_cover_background(&assets.host_join_background);
-
+    match &assets.host_join_background {
+        Some(background) => {
+            draw_cover_background(background);
+        }
+        None => {
+            return;
+        }
+    }
     // étiquette identifiant, texte identifiant, boîte identifiant, héberger, joindre
     let colors = match game.host_join_focus {
         HostJoinFocus::Identifier => (WHITE, WHITE, ORANGE, DARKGRAY, DARKGRAY),
@@ -306,8 +321,14 @@ fn draw_cover_background(texture: &macroquad::texture::Texture2D) {
 
 /// Dessine la salle d'attente
 fn draw_lobby(game: &Game, assets: &Assets) {
-    draw_cover_background(&assets.lobby_background);
-
+    match &assets.lobby_background {
+        Some(background) => {
+            draw_cover_background(background);
+        }
+        None => {
+            return;
+        }
+    }
     let address_label = if game.is_host {
         "Partie hébergée à"
     } else {
@@ -420,19 +441,46 @@ fn draw_lobby(game: &Game, assets: &Assets) {
 
 /// Dessine la scène d'action
 fn draw_playing(game: &Game, assets: &Assets) {
-    if let Some(board) = &game.board {
-        for y in 0..board.height {
-            for x in 0..board.width {
-                let texture = match board.is_obstacle(x, y) {
-                    Some(true) => &assets.wall,
-                    Some(false) => &assets.ground,
-                    None => continue,
-                };
+    if let (Some(wall), Some(ground), Some(human), Some(zombie)) =
+        (&assets.wall, &assets.ground, &assets.human, &assets.zombie)
+    {
+        if let Some(board) = &game.board {
+            for y in 0..board.height {
+                for x in 0..board.width {
+                    let texture = match board.is_obstacle(x, y) {
+                        Some(true) => wall,
+                        Some(false) => ground,
+                        None => continue,
+                    };
+
+                    draw_texture_ex(
+                        texture,
+                        x as f32 * crate::game::TILE_SIZE as f32,
+                        y as f32 * crate::game::TILE_SIZE as f32,
+                        WHITE,
+                        DrawTextureParams {
+                            dest_size: Some(vec2(
+                                crate::game::TILE_SIZE as f32,
+                                crate::game::TILE_SIZE as f32,
+                            )),
+                            ..Default::default()
+                        },
+                    );
+                }
+            }
+
+            let player_tile = (
+                game.position[0].round() as usize,
+                game.position[1].round() as usize,
+            );
+
+            if board.is_empty_tile(player_tile.0, player_tile.1) {
+                let texture = if game.is_zombie { zombie } else { human };
 
                 draw_texture_ex(
                     texture,
-                    x as f32 * crate::game::TILE_SIZE as f32,
-                    y as f32 * crate::game::TILE_SIZE as f32,
+                    (player_tile.0 * crate::game::TILE_SIZE) as f32,
+                    (player_tile.1 * crate::game::TILE_SIZE) as f32,
                     WHITE,
                     DrawTextureParams {
                         dest_size: Some(vec2(
@@ -443,64 +491,39 @@ fn draw_playing(game: &Game, assets: &Assets) {
                     },
                 );
             }
-        }
 
-        let player_tile = (
-            game.position[0].round() as usize,
-            game.position[1].round() as usize,
-        );
+            for (id, (x, y)) in &game.other_players {
+                if !board.is_empty_tile(*x, *y) {
+                    continue;
+                }
 
-        if board.is_empty_tile(player_tile.0, player_tile.1) {
-            let texture = if game.is_zombie {
-                &assets.zombie
-            } else {
-                &assets.human
-            };
+                let texture = if game
+                    .other_player_zombie_states
+                    .get(id)
+                    .copied()
+                    .unwrap_or(false)
+                {
+                    zombie
+                } else {
+                    human
+                };
 
-            draw_texture_ex(
-                texture,
-                (player_tile.0 * crate::game::TILE_SIZE) as f32,
-                (player_tile.1 * crate::game::TILE_SIZE) as f32,
-                WHITE,
-                DrawTextureParams {
-                    dest_size: Some(vec2(
-                        crate::game::TILE_SIZE as f32,
-                        crate::game::TILE_SIZE as f32,
-                    )),
-                    ..Default::default()
-                },
-            );
-        }
-
-        for (id, (x, y)) in &game.other_players {
-            if !board.is_empty_tile(*x, *y) {
-                continue;
+                draw_texture_ex(
+                    texture,
+                    *x as f32 * crate::game::TILE_SIZE as f32,
+                    *y as f32 * crate::game::TILE_SIZE as f32,
+                    WHITE,
+                    DrawTextureParams {
+                        dest_size: Some(vec2(
+                            crate::game::TILE_SIZE as f32,
+                            crate::game::TILE_SIZE as f32,
+                        )),
+                        ..Default::default()
+                    },
+                );
             }
-
-            let texture = if game
-                .other_player_zombie_states
-                .get(id)
-                .copied()
-                .unwrap_or(false)
-            {
-                &assets.zombie
-            } else {
-                &assets.human
-            };
-
-            draw_texture_ex(
-                texture,
-                *x as f32 * crate::game::TILE_SIZE as f32,
-                *y as f32 * crate::game::TILE_SIZE as f32,
-                WHITE,
-                DrawTextureParams {
-                    dest_size: Some(vec2(
-                        crate::game::TILE_SIZE as f32,
-                        crate::game::TILE_SIZE as f32,
-                    )),
-                    ..Default::default()
-                },
-            );
+        } else {
+            return;
         }
     }
 }

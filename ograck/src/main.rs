@@ -38,19 +38,24 @@ fn window_conf() -> Conf {
 #[macroquad_main(window_conf)]
 async fn main() {
     prevent_quit();
-    let assets = Assets::load().await;
+    let mut assets = Assets::load().await;
 
     //Initialiser le logger pour afficher les messages de debug
     env_logger::init();
     let mut game = Game::new();
-    play_sound(
-        &assets.intro_music,
-        PlaySoundParams {
-            looped: true,
-            volume: 1.0,
-        },
-    );
-    let mut intro_music_playing = true;
+    match &assets.intro_music {
+        Some(intro_music) => {
+            play_sound(
+                intro_music,
+                PlaySoundParams {
+                    looped: true,
+                    volume: 1.0,
+                },
+            );
+        }
+
+        None => {}
+    }
     //memoriser l etat de mouvment
     let mut walking_state = WalkingState::None;
     let mut zombie_sound_playing = false;
@@ -77,38 +82,92 @@ async fn main() {
         }
 
         //memoriser la position avant son changement
+        let previous_state = game.get_state();
         let previous_position = game.position;
+
         game.update(&input);
-        let in_movement = game.get_state() == Playing && game.position != previous_position;
 
-        //calculer le volume
-        let volume = zombie_volume(&game);
+        let current_state = game.get_state();
 
-        if volume > 0.0 {
-            if !zombie_sound_playing {
-                play_sound(
-                    &assets.zombie_groaning_sound,
-                    PlaySoundParams {
-                        looped: true,
-                        volume,
-                    },
-                );
+        // Gérer les ressources lorsqu'on change d'écran.
+        if previous_state != current_state {
+            match current_state {
+                GameState::Intro => {}
 
-                zombie_sound_playing = true;
-            } else {
-                set_sound_volume(&assets.zombie_groaning_sound, volume);
+                GameState::HostJoin => {
+                    assets.load_host_join().await;
+
+                    assets.uncharge_intro().await;
+                    assets.uncharge_lobby().await;
+                    assets.uncharge_playing().await;
+
+                    walking_state = WalkingState::None;
+                    zombie_sound_playing = false;
+                }
+
+                GameState::Lobby => {
+                    assets.load_lobby().await;
+                    assets.uncharge_host_join().await;
+                }
+
+                GameState::Playing => {
+                    assets.uncharge_lobby().await;
+                    assets.uncharge_intro_music().await;
+                }
+
+                GameState::Disconnected => {
+                    assets.uncharge_intro().await;
+                    assets.uncharge_host_join().await;
+                    assets.uncharge_lobby().await;
+                    assets.uncharge_intro_music().await;
+                    assets.uncharge_playing().await;
+
+                    walking_state = WalkingState::None;
+                    zombie_sound_playing = false;
+                }
             }
-        } else if zombie_sound_playing {
-            stop_sound(&assets.zombie_groaning_sound);
-            zombie_sound_playing = false;
         }
 
-        //appel de la methode
-        moving_sound_effects(&game, &assets, in_movement, &mut walking_state);
+        // Preparer les ressources de la partie progressivement.
+        if current_state == GameState::Lobby || current_state == GameState::Playing {
+            if !assets.playing_assets_loaded().await {
+                assets.charge_next_playing().await;
+            }
+        }
 
-        if intro_music_playing && game.get_state() == game::GameState::Playing {
-            stop_sound(&assets.intro_music);
-            intro_music_playing = false;
+        let in_movement = current_state == Playing && game.position != previous_position;
+
+        // Gerer le grognement lorsque le son est charge.
+        match &assets.zombie_groaning_sound {
+            Some(zombie_sound) => {
+                let volume = zombie_volume(&game);
+
+                if current_state == Playing && volume > 0.0 {
+                    if !zombie_sound_playing {
+                        play_sound(
+                            zombie_sound,
+                            PlaySoundParams {
+                                looped: true,
+                                volume,
+                            },
+                        );
+
+                        zombie_sound_playing = true;
+                    } else {
+                        set_sound_volume(zombie_sound, volume);
+                    }
+                } else if zombie_sound_playing {
+                    stop_sound(zombie_sound);
+                    zombie_sound_playing = false;
+                }
+            }
+
+            None => {}
+        }
+
+        // Gérer les pas quand les ressources de la partie sont chargées.
+        if current_state == Playing && assets.playing_assets_loaded().await {
+            moving_sound_effects(&game, &assets, in_movement, &mut walking_state);
         }
         renderer::draw(&game, &assets);
 
@@ -163,31 +222,31 @@ fn moving_sound_effects(
     walking_state: &mut WalkingState,
 ) {
     let new_state = determine_walking_state(game.get_state(), in_movement, game.is_zombie);
-    //changer le son seulement quand letat change
+
     if new_state != *walking_state {
-        //Arreter le son
-        match *walking_state {
-            WalkingState::Human => stop_sound(&assets.human_footsteps_sound),
-            WalkingState::Zombie => {}
-            WalkingState::None => {}
+        match &assets.human_footsteps_sound {
+            Some(sound) => {
+                if *walking_state == WalkingState::Human {
+                    stop_sound(sound);
+                }
+
+                if new_state == WalkingState::Human {
+                    play_sound(
+                        sound,
+                        PlaySoundParams {
+                            looped: true,
+                            volume: 1.0,
+                        },
+                    );
+                }
+            }
+
+            None => {}
         }
 
-        //Jouer le son des pas
-        match new_state {
-            WalkingState::Human => play_sound(
-                &assets.human_footsteps_sound,
-                PlaySoundParams {
-                    looped: true,
-                    volume: 1.0,
-                },
-            ),
-            WalkingState::Zombie => {}
-            WalkingState::None => {}
-        }
         *walking_state = new_state;
     }
 }
-
 //calculer le volume du son selon la distance entre le joueur et le zombie
 fn volume_according_to_distance(distance: f32) -> f32 {
     if distance > 15.0 {
