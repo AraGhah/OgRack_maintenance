@@ -167,4 +167,6 @@ pub struct Input {
     pub tab: bool,
     pub character: Option<char>,
     pub escape: bool,
+    // Vrai pour toujours des que la manette a ete utilisee une fois (A4 qui signale pour A5)
+    pub gamepad_used: bool,
 }
