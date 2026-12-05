@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use crate::board::Board;
 use crate::client::Client;
@@ -12,6 +13,7 @@ pub mod states;
 pub const WINDOW_WIDTH: usize = 1104;
 pub const WINDOW_HEIGHT: usize = 736;
 pub const TILE_SIZE: usize = 16;
+pub const SCOREBOARD_DISPLAY_TIME: Duration = Duration::from_secs(5); // durée d'affichage du classement (A6)
 
 /// Les différents états du jeu
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -88,6 +90,43 @@ pub struct Game {
     pub direction: (i32, i32),
     // vrai des que le premier nom au hasard a ete donne, pour ne le faire qu'une fois (pour A5)
     pub initial_random_name_done: bool,
+    // classement de la derniere fin de manche, trie avec les rangs
+    pub scoreboard: Vec<LeaderboardEntry>,
+    // manche du classement affiche, pour ne pas relancer les 5 secondes à chaque renvoi
+    pub scoreboard_round: Option<usize>,
+    // moment ou le classement de cette manche a ete recu
+    pub scoreboard_received_at: Option<Instant>,
+}
+
+// Une ligne du classement de fin de manche
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LeaderboardEntry {
+    pub rank: usize,
+    pub id: String,
+    pub round_points: u32,
+    pub total_points: u32,
+}
+
+// Trie le classement par total decroissant, puis par identifiant, et donne le meme rang aux egalites
+// Recoit la liste par valeur pour la trier sur place, sans copier les identifiants
+pub fn build_leaderboard(mut entries: Vec<(String, u32, u32)>) -> Vec<LeaderboardEntry> {
+    entries.sort_by(|a, b| b.2.cmp(&a.2).then_with(|| a.0.cmp(&b.0)));
+
+    let mut leaderboard: Vec<LeaderboardEntry> = Vec::with_capacity(entries.len());
+    for (index, (id, round_points, total_points)) in entries.into_iter().enumerate() {
+        // meme total que la ligne precedente = meme rang
+        let rank = match leaderboard.last() {
+            Some(previous) if previous.total_points == total_points => previous.rank,
+            _ => index + 1,
+        };
+        leaderboard.push(LeaderboardEntry {
+            rank,
+            id,
+            round_points,
+            total_points,
+        });
+    }
+    leaderboard
 }
 
 /// État d'un joueur dans la salle d'attente
@@ -127,6 +166,9 @@ impl Game {
             obstacles_requested: false,
             direction: (0, 0),
             initial_random_name_done: false,
+            scoreboard: Vec::new(),
+            scoreboard_round: None,
+            scoreboard_received_at: None,
         }
     }
 
@@ -176,4 +218,39 @@ pub struct Input {
     pub gamepad_used: bool,
     // Vrai a l'image ou le bouton Y de la manette demande un autre nom (pour A5)
     pub random_name: bool,
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Alice et Bob e egalite partagent le rang 1, Chloe passe au rang 3
+    #[test]
+    fn a6_classement_avec_egalite() {
+        let entries = vec![
+            ("Alice".to_string(), 300, 750),
+            ("Bob".to_string(), 450, 750),
+            ("Chloé".to_string(), 200, 520),
+        ];
+        let expected = vec![
+            LeaderboardEntry {
+                rank: 1,
+                id: "Alice".to_string(),
+                round_points: 300,
+                total_points: 750,
+            },
+            LeaderboardEntry {
+                rank: 1,
+                id: "Bob".to_string(),
+                round_points: 450,
+                total_points: 750,
+            },
+            LeaderboardEntry {
+                rank: 3,
+                id: "Chloé".to_string(),
+                round_points: 200,
+                total_points: 520,
+            },
+        ];
+        assert_eq!(build_leaderboard(entries), expected);
+    }
 }

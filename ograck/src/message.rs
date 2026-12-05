@@ -57,6 +57,10 @@ pub enum Message {
     },
     S2CStartGame,
     S2CZombify, // zombification du joueur
+    S2CScoreboard {
+        round: usize,
+        entries: Vec<(String, u32, u32)>,
+    }, // classement de fin de manche en mettant l'identifiant, points de la manche et le total
 }
 
 impl Message {
@@ -93,6 +97,16 @@ impl Message {
             } => format!("*LOBBY|{}|{}|{}", id, is_ready, is_host).into_bytes(),
             Message::S2CStartGame => "GAME".to_string().into_bytes(),
             Message::S2CZombify => "ZOMB".to_string().into_bytes(),
+            Message::S2CScoreboard { round, entries } => {
+                let entries = entries
+                    .iter()
+                    .map(|(id, round_points, total_points)| {
+                        format!("{}:{}:{}", id, round_points, total_points)
+                    })
+                    .collect::<Vec<_>>()
+                    .join(";");
+                format!("SCOREBOARD|{}|{}", round, entries).into_bytes()
+            }
         }
     }
 
@@ -166,11 +180,34 @@ impl Message {
             }),
             "GAME" if parts.len() == 1 => Some(Message::S2CStartGame),
             "ZOMB" if parts.len() == 1 => Some(Message::S2CZombify),
+            "SCOREBOARD" if parts.len() == 3 => Some(Message::S2CScoreboard {
+                round: parts[1].parse().ok()?,
+                entries: parse_scoreboard_entries(parts[2])?,
+            }),
             _ => None,
         }
     }
 }
 
+/// Lit les entrees identifiant:points de la manche:total separees par un ;
+fn parse_scoreboard_entries(text: &str) -> Option<Vec<(String, u32, u32)>> {
+    if text.is_empty() {
+        return Some(Vec::new());
+    }
+
+    text.split(';')
+        .map(|entry| {
+            let mut fields = entry.split(':');
+            let id = fields.next()?.to_string();
+            let round_points = fields.next()?.parse().ok()?;
+            let total_points = fields.next()?.parse().ok()?;
+            fields
+                .next()
+                .is_none()
+                .then_some((id, round_points, total_points))
+        })
+        .collect()
+}
 /// Vérifie si un caractère est valide pour un identifiant de joueur
 pub fn is_valid_player_id_character(character: char) -> bool {
     character.is_ascii_alphanumeric()
