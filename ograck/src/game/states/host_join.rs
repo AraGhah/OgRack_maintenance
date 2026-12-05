@@ -1,7 +1,36 @@
 use super::super::{Game, GameState, HostJoinFocus, Input};
 
+use rand::{Rng, RngExt};
+
+/// Adjectifs des noms au hasard
+const ADJECTIFS: [&str; 14] = [
+    "brave", "calme", "rapide", "agile", "sage", "habile", "timide", "solide", "libre", "rouge",
+    "jaune", "tenace", "docile", "rebelle",
+];
+
+/// NOms des animaux
+const NOMS: [&str; 15] = [
+    "renard", "tigre", "faucon", "panda", "loup", "hibou", "castor", "dauphin", "lynx", "corbeau",
+    "chat", "lapin", "requin", "bison", "pingouin",
+];
+
+/// nombre maximal de tirages pour obtenir un nom different du nom actuel
+const MAX_NAME_ATTEMPTS: usize = 10;
+
 /// Gère les interactions de la scène héberger/rejoindre
 pub fn update(game: &mut Game, input: &Input) {
+    // des que la manette est utilisee, on remplace directement le "AUCUN" par hasard
+    if input.gamepad_used && !game.initial_random_name_done && game.my_id.is_empty() {
+        game.my_id = generer_nom_aleatoire(&game.my_id, &mut rand::rng());
+        game.initial_random_name_done = true;
+        game.connection_error = None;
+    }
+
+    //le bouton Y donne un autre nom peu importe sur quel choix on est
+    if input.random_name {
+        game.my_id = generer_nom_aleatoire(&game.my_id, &mut rand::rng());
+        game.connection_error = None;
+    }
     if input.tab {
         game.host_join_focus = match game.host_join_focus {
             HostJoinFocus::Identifier => HostJoinFocus::Host,
@@ -44,4 +73,18 @@ pub fn update(game: &mut Game, input: &Input) {
         game.connection_error = None;
         game.set_state(GameState::Lobby);
     }
+}
+
+/// Genere un nom composee hasard different
+fn generer_nom_aleatoire(current_id: &str, rng: &mut impl Rng) -> String {
+    let mut name = String::new();
+    for _ in 0..MAX_NAME_ATTEMPTS {
+        let adjectif = ADJECTIFS[rng.random_range(0..ADJECTIFS.len())];
+        let nom = NOMS[rng.random_range(0..NOMS.len())];
+        name = format!("{adjectif} {nom}");
+        if name != current_id {
+            break;
+        }
+    }
+    name
 }

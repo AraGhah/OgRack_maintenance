@@ -10,8 +10,13 @@ use macroquad::texture::{DrawTextureParams, draw_texture_ex};
 use macroquad::time::get_time;
 use macroquad::window::{screen_height, screen_width};
 
-/// Dessine la scène courante 
-/// 
+const ENTER_COLOR: Color = ORANGE; //couleur choisie pour le Enter
+const PROMPT_TEXT: &str = "Appuyer sur ENTER pour jouer"; //la chaine au complet
+const PROMPT_SEGMENTS: [&str; 3] = ["Appuyer sur ", "ENTER", " pour jouer"]; // la chaine segmentée
+const PROMPT_FONT_SIZE: u16 = 20;
+
+/// Dessine la scène courante
+///
 /// L'affichage dépend de l'état du jeu et utilise les ressources fournies
 /// comme argument.
 pub fn draw(game: &Game, assets: &Assets) {
@@ -78,20 +83,7 @@ fn draw_intro(game: &Game, assets: &Assets) {
         },
     );
 
-    let alpha = (get_time() * 4.0).sin() as f32 * 0.5 + 0.5;
-
-    let fade_color = Color::new(1.0, 1.0, 1.0, alpha);
-
-    let insert_dims = measure_text("Appuyer sur ENTER pour jouer", Some(&assets.comic_font), 20, 1.0);
-
-    draw_text_with_outline(
-        "Appuyer sur ENTER pour jouer",
-        (screen_width() - insert_dims.width) / 2.0,
-        screen_height() - 3.0 * insert_dims.height,
-        &assets.comic_font,
-        20,
-        fade_color,
-    );
+    draw_enter_prompt(assets);
 
     let fade_alpha = (1.0 - game.intro_elapsed() / 2.0).clamp(0.0, 1.0);
     if fade_alpha > 0.0 {
@@ -103,6 +95,34 @@ fn draw_intro(game: &Game, assets: &Assets) {
             Color::new(0.0, 0.0, 0.0, fade_alpha),
         );
     }
+}
+
+// Dessine le texte qui clignote et qui a "ENTER" dans une couleur differente
+fn draw_enter_prompt(assets: &Assets) {
+    let alpha = (get_time() * 4.0).sin() as f32 * 0.5 + 0.5;
+
+    let font = &assets.comic_font;
+    let full_dims = measure_text(PROMPT_TEXT, Some(font), PROMPT_FONT_SIZE, 1.0);
+    let widths = PROMPT_SEGMENTS
+        .map(|segment| measure_text(segment, Some(font), PROMPT_FONT_SIZE, 1.0).width);
+
+    let positions = prompt_segment_positions(screen_width(), widths);
+    let y = screen_height() - 3.0 * full_dims.height;
+
+    let white = Color::new(1.0, 1.0, 1.0, alpha);
+    let highlight = Color::new(ENTER_COLOR.r, ENTER_COLOR.g, ENTER_COLOR.b, alpha);
+    let colors = [white, highlight, white];
+
+    for ((segment, x), color) in PROMPT_SEGMENTS.iter().zip(positions).zip(colors) {
+        draw_text_with_outline(segment, x, y, font, PROMPT_FONT_SIZE, color);
+    }
+}
+// Calcule la position horizontale de chaque morceau de la chaine de caractere
+fn prompt_segment_positions(screen_width: f32, widths: [f32; 3]) -> [f32; 3] {
+    let total: f32 = widths.iter().sum();
+    let start = (screen_width - total) / 2.0;
+    // Permet de mettre les chaines une apres l'autre
+    [start, start + widths[0], start + widths[0] + widths[1]]
 }
 
 /// Dessine la scène héberger/rejoindre
@@ -156,7 +176,7 @@ fn draw_host_join(game: &Game, assets: &Assets) {
 
     if let Some(error) = &game.connection_error {
         let error_dims = measure_text(error, Some(&assets.comic_font), 18, 1.0);
-        
+
         draw_text_with_outline(
             error,
             (screen_width() - error_dims.width) / 2.0,
@@ -365,7 +385,7 @@ fn draw_lobby(game: &Game, assets: &Assets) {
     if game.is_host {
         let all_ready = !game.lobby_players.is_empty()
             && game.lobby_players.values().all(|player| player.is_ready);
-        
+
         draw_text_with_outline(
             if all_ready {
                 "SPACE : lancer la partie"
@@ -546,4 +566,17 @@ fn draw_rounded_filled_rectangle(
 
     draw_rectangle(x, y + radius, width, height - 2.0 * radius, color);
     draw_rectangle(x + radius, y, width - 2.0 * radius, height, color);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn les_morceaux_forment_la_phrase_complete() {
+        // On forme la chaine au complet
+        assert_eq!(PROMPT_SEGMENTS.concat(), PROMPT_TEXT);
+        // On verifie que le morceau du milieu est bel et bien ENTER
+        assert_eq!(PROMPT_SEGMENTS[1], "ENTER");
+    }
 }

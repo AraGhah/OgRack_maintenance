@@ -1,4 +1,3 @@
-
 /// Client UDP simple
 ///
 /// Il maintient un identifiant unique qui lui est attribué par le serveur lors de la
@@ -130,6 +129,12 @@ impl Client {
                             "La partie est complète : il ne reste plus de places disponibles."
                                 .to_string(),
                         );
+                    }
+                    if matches!(
+                        Message::deserialize(&buffer[..amount]),
+                        Some(Message::NETGameAlreadyStarted)
+                    ) {
+                        return Err("La partie a déjà commencé.".to_string());
                     }
                 }
                 Ok(_) => {}
