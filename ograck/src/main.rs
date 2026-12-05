@@ -226,11 +226,11 @@ fn moving_sound_effects(
     if new_state != *walking_state {
         match &assets.human_footsteps_sound {
             Some(sound) => {
-                if *walking_state == WalkingState::Human {
+                if *walking_state == WalkingState::Human || *walking_state == WalkingState::Zombie{
                     stop_sound(sound);
                 }
 
-                if new_state == WalkingState::Human {
+                if new_state == WalkingState::Human || new_state == WalkingState::Zombie{
                     play_sound(
                         sound,
                         PlaySoundParams {
