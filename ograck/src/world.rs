@@ -1,4 +1,5 @@
 use crate::board::Board;
+use crate::game::build_leaderboard;
 use crate::message::Message;
 use crate::server::Server;
 /// Monde dans lequel les joueurs évoluent.
@@ -23,12 +24,138 @@ const WORLD_TICK: Duration = Duration::from_millis(20);
 const INITIAL_ZOMBIE_DELAY: Duration = Duration::from_secs(10);
 const ZOMBIFY_RETRY_INTERVAL: Duration = Duration::from_millis(500);
 
+// bareme des points
+const POINTS_PER_SURVIVAL_SECOND: u32 = 10;
+const MAX_SURVIVAL_SECS: u32 = 60; // plafond de 600 points de survie
+const POINTS_PER_CAPTURE: u32 = 120;
+const LAST_HUMAN_BONUS: u32 = 100;
+const INITIAL_ZOMBIE_BASE_POINTS: u32 = 150; // remplace les points de survie du zombie 0
+const INITIAL_ZOMBIE_FIRST_CAPTURE_BONUS: u32 = 60;
+const MIN_HUMANS_FOR_LAST_HUMAN_BONUS: usize = 2; // humains qui restent apres le choix du zombie 0
+const SCOREBOARD_RESEND_INTERVAL: Duration = Duration::from_millis(500);
+
 #[derive(Default)]
 struct PlayerState {
     position: Option<(usize, usize)>,
     is_zombie: bool,
     is_ready: bool,
     is_host: bool,
+}
+
+/// Donnees de la manche en cours, videes au debut de chaque manche
+#[derive(Default)]
+struct RoundTracking {
+    round_started: Option<Instant>,
+    initial_zombie: Option<String>,
+    infected_at: HashMap<String, Duration>,
+    captures_by_zombie: HashMap<String, u32>,
+}
+
+impl RoundTracking {
+    /// Temps ecoule entre le debut de la manche et l'instant now
+    fn elapsed_at(&self, now: Instant) -> Duration {
+        self.round_started
+            .map_or(Duration::ZERO, |started| now.duration_since(started))
+    }
+
+    /// Vrai si id est le zombie 0 de la manche
+    fn is_initial_zombie(&self, id: &str) -> bool {
+        self.initial_zombie.as_deref() == Some(id)
+    }
+}
+
+/// Pointage de la partie avec les points cumules, la manche en cours et le classement
+/// a renvoyer pendant la pause. C10 a juste besoin de start_round et finish_round
+#[derive(Default)]
+struct Scoring {
+    total_scores: HashMap<String, u32>,
+    round: RoundTracking,
+    scoreboard_to_resend: Option<(Message, Instant)>,
+}
+
+impl Scoring {
+    /// Commence une manche et arrete de renvoyer le classement precedent
+    fn start_round(&mut self, now: Instant) {
+        self.round = RoundTracking {
+            round_started: Some(now),
+            ..RoundTracking::default()
+        };
+        self.scoreboard_to_resend = None;
+    }
+
+    /// Garde le zombie 0 de la manche
+    fn record_initial_zombie(&mut self, id: &str) {
+        self.round.initial_zombie = Some(id.to_string());
+    }
+
+    /// Garde le zombie qui a fait la capture et le moment ou l'humain a ete infecte
+    fn record_capture(&mut self, human: String, zombie: String, now: Instant) {
+        let elapsed = self.round.elapsed_at(now);
+        *self.round.captures_by_zombie.entry(zombie).or_insert(0) += 1;
+        self.round.infected_at.insert(human, elapsed);
+    }
+
+    /// Termine la manche, calcule les points, les ajoute aux totaux et envoie le classement
+    /// trie a tous les joueurs. Si on l'appelle encore avant start_round ca ne fait rien,
+    /// donc C10 peut l'appeler a chaque tick
+    #[allow(dead_code)] // C10 va l'appeler plus tard
+    fn finish_round(
+        &mut self,
+        round: usize,
+        players: &HashMap<String, PlayerState>,
+        server: &Server,
+    ) -> io::Result<()> {
+        if self.scoreboard_to_resend.is_some() {
+            return Ok(()); // la manche est deja finie
+        }
+
+        let now = Instant::now();
+        let round_stats = collect_round_stats(players, &self.round, self.round.elapsed_at(now));
+        let entries = compute_round_scores(&round_stats)
+            .into_iter()
+            .map(|(id, round_points)| {
+                let total = self.total_scores.entry(id.clone()).or_insert(0);
+                *total += round_points;
+                (id, round_points, *total)
+            })
+            .collect();
+
+        let scoreboard = Message::S2CScoreboard {
+            round,
+            entries: build_leaderboard(entries)
+                .into_iter()
+                .map(|entry| (entry.id, entry.round_points, entry.total_points))
+                .collect(),
+        };
+        send_to_all(server, players, &scoreboard)?;
+        self.scoreboard_to_resend = Some((scoreboard, now));
+        Ok(())
+    }
+
+    /// Renvoie le classement aux 500 ms pendant la pause au cas ou un paquet UDP se perd
+    fn resend_scoreboard(
+        &mut self,
+        players: &HashMap<String, PlayerState>,
+        server: &Server,
+        now: Instant,
+    ) -> io::Result<()> {
+        if let Some((scoreboard, last_sent)) = &mut self.scoreboard_to_resend
+            && now.duration_since(*last_sent) >= SCOREBOARD_RESEND_INTERVAL
+        {
+            send_to_all(server, players, scoreboard)?;
+            *last_sent = now;
+        }
+        Ok(())
+    }
+}
+
+/// Stats d'un joueur pour une manche
+struct PlayerRoundStats {
+    id: String,
+    survival_secs: u32,
+    captures: u32,
+    is_initial_zombie: bool,
+    is_last_human: bool,
 }
 
 pub struct World {
@@ -69,6 +196,7 @@ fn run(server: Arc<Server>, shutdown: Receiver<()>) -> io::Result<()> {
     let mut simulation_started = None;
     let mut initial_zombie_selected = false;
     let mut game_started = false;
+    let mut scoring = Scoring::default(); // A6 pointage de la partie
 
     let board = Board::new();
 
@@ -196,6 +324,8 @@ fn run(server: Arc<Server>, shutdown: Receiver<()>) -> io::Result<()> {
                             index += 1;
                         }
                         simulation_started = Some(Instant::now());
+                        scoring.start_round(Instant::now());
+                        server.set_game_started(Some(players.keys().cloned().collect()))?;
                         game_started = true;
                     }
 
@@ -247,14 +377,17 @@ fn run(server: Arc<Server>, shutdown: Receiver<()>) -> io::Result<()> {
             server.send_to_one(&id, &Message::S2CZombify)?;
 
             pending_zombifications.insert(id.clone(), Instant::now());
+            scoring.record_initial_zombie(&id);
             pending_ids.insert(id);
 
             initial_zombie_selected = true;
         }
 
-        for id in find_zombification_candidates(&players, &pending_ids) {
+        let capture_time = Instant::now(); // A6 meme moment pour toutes les captures du meme tick
+        for (id, zombie_id) in find_zombification_candidates(&players, &pending_ids) {
             server.send_to_one(&id, &Message::S2CZombify)?;
-            pending_zombifications.insert(id, Instant::now());
+            pending_zombifications.insert(id.clone(), Instant::now());
+            scoring.record_capture(id, zombie_id, capture_time);
         }
 
         let now = Instant::now();
@@ -265,6 +398,7 @@ fn run(server: Arc<Server>, shutdown: Receiver<()>) -> io::Result<()> {
                 *last_sent = now;
             }
         }
+        scoring.resend_scoreboard(&players, &server, now)?; // A6
 
         thread::sleep(WORLD_TICK);
     }
@@ -311,10 +445,11 @@ fn choose_initial_zombie(
 }
 
 /// Trouve les personnages qui partagent la même position qu'un zombie
+/// A6 donne aussi le zombie qui fait la capture, le plus petit id si plusieurs zombies sont la
 fn find_zombification_candidates(
     players: &HashMap<String, PlayerState>,
     pending: &HashSet<String>,
-) -> Vec<String> {
+) -> Vec<(String, String)> {
     players
         .iter()
         .filter_map(|(id, player)| {
@@ -325,9 +460,152 @@ fn find_zombification_candidates(
             }
 
             players
-                .values()
-                .any(|other| other.is_zombie && other.position == Some(position))
-                .then(|| id.clone())
+                .iter()
+                .filter(|(_, other)| other.is_zombie && other.position == Some(position))
+                .map(|(zombie_id, _)| zombie_id)
+                .min()
+                .map(|zombie_id| (id.clone(), zombie_id.clone()))
         })
         .collect()
+}
+
+/// Envoie le meme message a tous les joueurs de la partie
+fn send_to_all(
+    server: &Server,
+    players: &HashMap<String, PlayerState>,
+    message: &Message,
+) -> io::Result<()> {
+    for player_id in players.keys() {
+        server.send_to_one(player_id, message)?;
+    }
+    Ok(())
+}
+
+/// Ramasse les stats de chaque joueur pour la manche qui finit
+fn collect_round_stats(
+    players: &HashMap<String, PlayerState>,
+    tracking: &RoundTracking,
+    round_elapsed: Duration,
+) -> Vec<PlayerRoundStats> {
+    let last_human = find_last_human(players, tracking);
+
+    players
+        .keys()
+        .map(|id| PlayerRoundStats {
+            id: id.clone(),
+            survival_secs: tracking
+                .infected_at
+                .get(id)
+                .copied()
+                .unwrap_or(round_elapsed)
+                .as_secs() as u32,
+            captures: tracking.captures_by_zombie.get(id).copied().unwrap_or(0),
+            is_initial_zombie: tracking.is_initial_zombie(id),
+            is_last_human: last_human == Some(id),
+        })
+        .collect()
+}
+
+/// Trouve l'humain qui gagne le bonus du dernier humain s'il y en a un
+fn find_last_human<'a>(
+    players: &'a HashMap<String, PlayerState>,
+    tracking: &'a RoundTracking,
+) -> Option<&'a String> {
+    let humans_after_initial_zombie =
+        players.len() - usize::from(tracking.initial_zombie.is_some());
+    if humans_after_initial_zombie < MIN_HUMANS_FOR_LAST_HUMAN_BONUS {
+        return None;
+    }
+
+    // humains encore en vie, pas le zombie 0 et pas attrapes pendant la manche
+    let mut survivors = players
+        .keys()
+        .filter(|id| !tracking.is_initial_zombie(id) && !tracking.infected_at.contains_key(*id));
+    match (survivors.next(), survivors.next()) {
+        // fin du temps avec un seul humain vivant
+        (Some(survivor), None) => Some(survivor),
+        // fin du temps avec 2 humains ou plus, personne n'a le bonus
+        (Some(_), Some(_)) => None,
+        // tous attrapes, le dernier attrape
+        (None, _) => find_last_caught(&tracking.infected_at),
+    }
+}
+
+/// Trouve le dernier joueur attrape sauf si deux ont ete attrapes au meme tick
+fn find_last_caught(infected_at: &HashMap<String, Duration>) -> Option<&String> {
+    let last_time = infected_at.values().max()?;
+    let mut last_caught = infected_at
+        .iter()
+        .filter(|(_, time)| *time == last_time)
+        .map(|(id, _)| id);
+    match (last_caught.next(), last_caught.next()) {
+        (Some(id), None) => Some(id),
+        _ => None, // deux attrapes au meme tick donc personne n'a le bonus
+    }
+}
+
+/// Calcule les points de la manche de chaque joueur, tries du plus grand au plus petit
+/// et par id quand c'est egal
+fn compute_round_scores(players: &[PlayerRoundStats]) -> Vec<(String, u32)> {
+    let mut scores: Vec<(String, u32)> = players
+        .iter()
+        .map(|player| {
+            let survival_points = if player.is_initial_zombie {
+                INITIAL_ZOMBIE_BASE_POINTS
+            } else {
+                player.survival_secs.min(MAX_SURVIVAL_SECS) * POINTS_PER_SURVIVAL_SECOND
+            };
+
+            let mut points = survival_points + player.captures * POINTS_PER_CAPTURE;
+            if player.is_initial_zombie && player.captures > 0 {
+                points += INITIAL_ZOMBIE_FIRST_CAPTURE_BONUS;
+            }
+            if player.is_last_human {
+                points += LAST_HUMAN_BONUS;
+            }
+            (player.id.clone(), points)
+        })
+        .collect();
+
+    scores.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    scores
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn stats(
+        id: &str,
+        survival_secs: u32,
+        captures: u32,
+        is_initial_zombie: bool,
+        is_last_human: bool,
+    ) -> PlayerRoundStats {
+        PlayerRoundStats {
+            id: id.to_string(),
+            survival_secs,
+            captures,
+            is_initial_zombie,
+            is_last_human,
+        }
+    }
+
+    // A6 manche 1 du tableau de la decision 2
+    #[test]
+    fn a6_points_de_la_manche_1() {
+        let players = [
+            stats("Alice", 10, 2, true, false),
+            stats("Bob", 20, 1, false, false),
+            stats("Chloé", 35, 0, false, false),
+            stats("David", 50, 0, false, true),
+        ];
+        let expected = vec![
+            ("David".to_string(), 600),
+            ("Alice".to_string(), 450),
+            ("Chloé".to_string(), 350),
+            ("Bob".to_string(), 320),
+        ];
+        assert_eq!(compute_round_scores(&players), expected);
+    }
 }

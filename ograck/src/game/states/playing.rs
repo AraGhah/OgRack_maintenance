@@ -1,8 +1,9 @@
 use super::super::{Game, GameState, Input};
 use crate::board::Board;
-use crate::game::MovementSpeed;
+use crate::game::{MovementSpeed, build_leaderboard};
 use crate::message::Message;
 use macroquad::time::get_frame_time;
+use std::time::Instant;
 
 /// Gère les interactions de la scène d'action
 pub fn update(game: &mut Game, input: &Input) {
@@ -60,6 +61,14 @@ pub fn update(game: &mut Game, input: &Input) {
                 Ok(Some(Message::NETServerShutdown)) => {
                     game.set_state(GameState::Disconnected);
                     return;
+                }
+                Ok(Some(Message::S2CScoreboard { round, entries })) => {
+                    // les 5 secondes demarrent seulement pour le classement d'une nouvelle manche
+                    if game.scoreboard_round != Some(round) {
+                        game.scoreboard_round = Some(round);
+                        game.scoreboard_received_at = Some(Instant::now());
+                    }
+                    game.scoreboard = build_leaderboard(entries);
                 }
                 Ok(Some(_)) => {}
                 Ok(None) => break,

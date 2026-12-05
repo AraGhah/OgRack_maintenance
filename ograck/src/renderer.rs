@@ -1,5 +1,5 @@
 use crate::assets::Assets;
-use crate::game::{Game, GameState, HostJoinFocus};
+use crate::game::{Game, GameState, HostJoinFocus, SCOREBOARD_DISPLAY_TIME};
 
 use crate::board::Board;
 use macroquad::color::{BLACK, Color, DARKGRAY, LIGHTGRAY, ORANGE, PINK, RED, SKYBLUE, WHITE};
@@ -14,6 +14,20 @@ const ENTER_COLOR: Color = ORANGE; //couleur choisie pour le Enter
 const PROMPT_TEXT: &str = "Appuyer sur ENTER pour jouer"; //la chaine au complet
 const PROMPT_SEGMENTS: [&str; 3] = ["Appuyer sur ", "ENTER", " pour jouer"]; // la chaine segmentée
 const PROMPT_FONT_SIZE: u16 = 20;
+
+// Panneau du classement en haut de l'ecran, au dessus du texte de fin de partie de C10
+const SCOREBOARD_TOP: f32 = 40.0;
+const SCOREBOARD_BOTTOM: f32 = 320.0;
+const SCOREBOARD_MIN_WIDTH: f32 = 520.0;
+const SCOREBOARD_PADDING: f32 = 24.0;
+const SCOREBOARD_COLUMN_GAP: f32 = 40.0;
+const SCOREBOARD_LINE_HEIGHT: f32 = 28.0;
+const SCOREBOARD_FONT_SIZE: u16 = 20;
+const SCOREBOARD_TITLE_FONT_SIZE: u16 = 26;
+const SCOREBOARD_TITLE_OFFSET: f32 = 36.0; // du haut du panneau à la ligne du titre
+const SCOREBOARD_FIRST_LINE_OFFSET: f32 = 72.0; // du haut du panneau à la première ligne
+const SCOREBOARD_CORNER_RADIUS: f32 = 12.0;
+const SCOREBOARD_BACKGROUND: Color = Color::new(0.0, 0.0, 0.0, 0.75); // noir à 75% d opacite
 
 /// Dessine la scène courante
 ///
@@ -594,8 +608,88 @@ fn draw_playing(game: &Game, assets: &Assets) {
             return;
         }
     }
+    draw_scoreboard(game, assets); // A6
 }
 
+/// Dessine le classement de fin de manche en haut de l'ecran pendant 5 secondes
+fn draw_scoreboard(game: &Game, assets: &Assets) {
+    let visible = game
+        .scoreboard_received_at
+        .is_some_and(|received| received.elapsed() < SCOREBOARD_DISPLAY_TIME);
+    if !visible || game.scoreboard.is_empty() {
+        return;
+    }
+
+    let font = &assets.comic_font;
+    let lines: Vec<(String, String)> = game
+        .scoreboard
+        .iter()
+        .map(|entry| {
+            (
+                format!("{}. {}", entry.rank, entry.id),
+                format!("{} points (+{})", entry.total_points, entry.round_points),
+            )
+        })
+        .collect();
+
+    // le panneau s'elargit pour qu'un identifiant de 32 caracteres ne touche pas les points
+    let names_width = widest_text(lines.iter().map(|(name, _)| name), font);
+    let points_width = widest_text(lines.iter().map(|(_, points)| points), font);
+    let width = (names_width + SCOREBOARD_COLUMN_GAP + points_width + 2.0 * SCOREBOARD_PADDING)
+        .max(SCOREBOARD_MIN_WIDTH)
+        .min(screen_width());
+    let x = (screen_width() - width) / 2.0;
+
+    draw_rounded_filled_rectangle(
+        x,
+        SCOREBOARD_TOP,
+        width,
+        SCOREBOARD_BOTTOM - SCOREBOARD_TOP,
+        SCOREBOARD_CORNER_RADIUS,
+        SCOREBOARD_BACKGROUND,
+    );
+
+    let title = format!("CLASSEMENT — MANCHE {}", game.scoreboard_round.unwrap_or(1));
+    let title_dims = measure_text(&title, Some(font), SCOREBOARD_TITLE_FONT_SIZE, 1.0);
+    draw_text_with_outline(
+        &title,
+        (screen_width() - title_dims.width) / 2.0,
+        SCOREBOARD_TOP + SCOREBOARD_TITLE_OFFSET,
+        font,
+        SCOREBOARD_TITLE_FONT_SIZE,
+        ORANGE,
+    );
+
+    for (line, (name, points)) in lines.iter().enumerate() {
+        let y =
+            SCOREBOARD_TOP + SCOREBOARD_FIRST_LINE_OFFSET + line as f32 * SCOREBOARD_LINE_HEIGHT;
+        draw_text_with_outline(
+            name,
+            x + SCOREBOARD_PADDING,
+            y,
+            font,
+            SCOREBOARD_FONT_SIZE,
+            WHITE,
+        );
+
+        let points_dims = measure_text(points, Some(font), SCOREBOARD_FONT_SIZE, 1.0);
+        draw_text_with_outline(
+            points,
+            x + width - SCOREBOARD_PADDING - points_dims.width,
+            y,
+            font,
+            SCOREBOARD_FONT_SIZE,
+            WHITE,
+        );
+    }
+}
+
+/// Largeur du texte le plus large, pour dimensionner une colonne du classement
+fn widest_text<'a>(texts: impl Iterator<Item = &'a String>, font: &macroquad::text::Font) -> f32 {
+    texts
+        .map(|text| measure_text(text, Some(font), SCOREBOARD_FONT_SIZE, 1.0).width)
+        .fold(0.0, f32::max)
+}
 /// Dessine un rectangle aux coins arrondis
 fn draw_rounded_filled_rectangle(
     x: f32,
