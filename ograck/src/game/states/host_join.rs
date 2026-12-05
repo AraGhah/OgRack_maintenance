@@ -49,7 +49,7 @@ pub fn update(game: &mut Game, input: &Input) {
             edited = true;
         }
 
-        if input.backspace {
+        if input.backspace_repeat {
             edited |= game.my_id.pop().is_some();
         }
     }

@@ -21,6 +21,7 @@ use macroquad::color::BLACK;
 use macroquad::input::{KeyCode, get_char_pressed, is_key_down, is_key_pressed};
 use macroquad::main as macroquad_main;
 use macroquad::math::Vec2;
+use macroquad::time::get_time;
 use macroquad::window::{Conf, clear_background, next_frame};
 
 fn window_conf() -> Conf {
@@ -52,13 +53,15 @@ async fn main() {
     let mut walking_state = WalkingState::None;
     let mut zombie_sound_playing = false;
 
+    // permet de memoriser le maintien de la touche retour d'une image a l'autre (pour la tache C5)
+    let mut backspace_state = BackspaceHoldState::default();
     // etat de la manette conserve d'une image à l'autre
     let mut gilrs_state = GamepadState::new();
 
     loop {
         clear_background(BLACK);
 
-        let input = lire_entrees(&mut gilrs_state);
+        let input = lire_entrees(&mut gilrs_state, &mut backspace_state);
         if input.escape {
             break;
         }
@@ -103,6 +106,21 @@ async fn main() {
     }
 }
 
+// Delai avant que la touche retour maintenu se mette à repeter (pour tache C5)
+const BACKSPACE_REPEAT_DELAY: f64 = 0.5;
+
+/// Intervalle entre deux effacements pendant la rafale (pour la tache C5)
+const BACKSPACE_REPEAT_INTERVAL: f64 = 0.04;
+
+/// Memoire du maintien de la touche retour, conservee d'une image à l'autre (pour tache C5)
+#[derive(Default)]
+struct BackspaceHoldState {
+    /// Moment de l'appui initial
+    press_start: Option<f64>,
+    /// Moment du dernier effacement
+    last_repeat: Option<f64>,
+}
+
 // sous ce seuil, la croix est vers la gauche ou vers le haut
 const DPAD_LOW_THRESHOLD: f32 = 0.25;
 
@@ -133,10 +151,20 @@ impl GamepadState {
 }
 
 /// Associe les entrées réelles à un nouvel état des entrées
-fn lire_entrees(gilrs_state: &mut GamepadState) -> Input {
+fn lire_entrees(gilrs_state: &mut GamepadState, backspace_state: &mut BackspaceHoldState) -> Input {
     let keyboard = lire_clavier();
     let gamepad = lire_manette(gilrs_state);
-    combine_inputs(keyboard, gamepad)
+    let mut input = combine_inputs(keyboard, gamepad);
+
+    // C5 et A4 : la touche retour ou le bouton B maintenu efface en rafale
+    let retour_maintenu = is_key_down(KeyCode::Backspace) || bouton_b_maintenu(gilrs_state);
+    input.backspace_repeat = should_erase_now(
+        retour_maintenu,
+        get_time(),
+        &mut backspace_state.press_start,
+        &mut backspace_state.last_repeat,
+    );
+    input
 }
 
 //lit les entrees du clavier
@@ -152,6 +180,7 @@ fn lire_clavier() -> Input {
         ready: is_key_pressed(KeyCode::Enter),
 
         backspace: is_key_pressed(KeyCode::Backspace),
+        backspace_repeat: false, //calcule dans la fonction lire_entrees
         tab: is_key_pressed(KeyCode::Tab),
         character: get_char_pressed(),
 
@@ -226,6 +255,14 @@ fn dpad_axes_to_directions(x: f32, y: f32) -> (bool, bool, bool, bool) {
     )
 }
 
+// Vrai si le bouton B de la manette active est enfonce (pour les taches C5 et A4)
+fn bouton_b_maintenu(state: &GamepadState) -> bool {
+    match (state.gilrs.as_ref(), state.active) {
+        (Some(gilrs), Some(id)) => gilrs.gamepad(id).is_pressed(Button::South),
+        _ => false,
+    }
+}
+
 // Combine le clavier et la manette
 fn combine_inputs(keyboard: Input, gamepad: Input) -> Input {
     Input {
@@ -237,11 +274,44 @@ fn combine_inputs(keyboard: Input, gamepad: Input) -> Input {
         down: keyboard.down || gamepad.down,
         ready: keyboard.ready || gamepad.ready,
         backspace: keyboard.backspace || gamepad.backspace,
+        backspace_repeat: false, // calcule dans la fonction lire_entrees
         tab: keyboard.tab || gamepad.tab,
         character: keyboard.character,
         escape: keyboard.escape,
         gamepad_used: gamepad.gamepad_used,
         random_name: keyboard.random_name || gamepad.random_name,
+    }
+}
+
+// fonction qui decide si la touche retour maintenu doit effacer un caractere a cette image.
+// efface tout de suite a l'appui, attend BACKSPACE_REPEAT_DELAY, puis efface a chaque intervalle.Et au relachement, la memoire est remise a 0.
+fn should_erase_now(
+    is_down: bool,
+    now: f64,
+    press_start: &mut Option<f64>,
+    last_repeat: &mut Option<f64>,
+) -> bool {
+    if !is_down {
+        *press_start = None;
+        *last_repeat = None;
+        return false;
+    }
+
+    let Some(start) = *press_start else {
+        *press_start = Some(now);
+        return true;
+    };
+
+    let next_erase = match *last_repeat {
+        None => start + BACKSPACE_REPEAT_DELAY,
+        Some(last) => last + BACKSPACE_REPEAT_INTERVAL,
+    };
+
+    if now >= next_erase {
+        *last_repeat = Some(next_erase);
+        true
+    } else {
+        false
     }
 }
 
@@ -381,6 +451,29 @@ mod tests {
         assert!(volume_proche > volume_loin);
         assert_eq!(volume_proche, 0.5);
         assert_eq!(volume_loin, 0.1);
+    }
+
+    // simule une image, donc appelle should_erase_now avec la memoire donnee
+    fn simuler_image(state: &mut BackspaceHoldState, is_down: bool, now: f64) -> bool {
+        should_erase_now(is_down, now, &mut state.press_start, &mut state.last_repeat)
+    }
+    #[test]
+    fn c5_appui_pause_puis_rafale() {
+        let mut state = BackspaceHoldState::default();
+        assert!(simuler_image(&mut state, true, 0.0)); // efface
+        assert!(!simuler_image(&mut state, true, 0.3)); // pause, donc rien
+        assert!(simuler_image(&mut state, true, 0.5)); // efface
+        assert!(!simuler_image(&mut state, true, 0.52)); // si trop tot, rien
+        assert!(simuler_image(&mut state, true, 0.54)); // un intervalle, donc efface
+    }
+
+    #[test]
+    fn c5_relachement_remet_la_pause_a_zero() {
+        let mut state = BackspaceHoldState::default();
+        simuler_image(&mut state, true, 0.0);
+        simuler_image(&mut state, false, 1.0); // relachement
+        assert!(simuler_image(&mut state, true, 10.0)); // appui, donc efface
+        assert!(!simuler_image(&mut state, true, 10.3)); // la pause recommence
     }
 
     // conversion des valeurs de la croix en directions

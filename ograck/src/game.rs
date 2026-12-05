@@ -167,6 +167,8 @@ pub struct Input {
     pub down: bool,
     pub ready: bool,
     pub backspace: bool,
+    // Pour la tache C5, devient vrai aux images ou la touche retour maintenu doit effacer un caractere
+    pub backspace_repeat: bool,
     pub tab: bool,
     pub character: Option<char>,
     pub escape: bool,
