@@ -51,6 +51,7 @@ async fn main() {
     //memoriser l etat de mouvment
     let mut walking_state = WalkingState::None;
     let mut zombie_sound_playing = false;
+
     // etat de la manette conserve d'une image à l'autre
     let mut gilrs_state = GamepadState::new();
 
@@ -156,6 +157,7 @@ fn lire_clavier() -> Input {
 
         escape: is_key_pressed(KeyCode::Escape),
         gamepad_used: false,
+        random_name: false,
     }
 }
 
@@ -179,6 +181,7 @@ fn lire_manette(state: &mut GamepadState) -> Input {
                     }
                     Button::South => input.backspace = true,
                     Button::North => input.tab = true,
+                    Button::West => input.random_name = true,
                     Button::Start => input.start = true,
                     _ => {}
                 }
@@ -238,6 +241,7 @@ fn combine_inputs(keyboard: Input, gamepad: Input) -> Input {
         character: keyboard.character,
         escape: keyboard.escape,
         gamepad_used: gamepad.gamepad_used,
+        random_name: keyboard.random_name || gamepad.random_name,
     }
 }
 

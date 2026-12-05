@@ -86,6 +86,8 @@ pub struct Game {
     pub obstacles_requested: bool,
 
     pub direction: (i32, i32),
+    // vrai des que le premier nom au hasard a ete donne, pour ne le faire qu'une fois (pour A5)
+    pub initial_random_name_done: bool,
 }
 
 /// État d'un joueur dans la salle d'attente
@@ -124,6 +126,7 @@ impl Game {
             board: None,
             obstacles_requested: false,
             direction: (0, 0),
+            initial_random_name_done: false,
         }
     }
 
@@ -169,4 +172,6 @@ pub struct Input {
     pub escape: bool,
     // Vrai pour toujours des que la manette a ete utilisee une fois (A4 qui signale pour A5)
     pub gamepad_used: bool,
+    // Vrai a l'image ou le bouton Y de la manette demande un autre nom (pour A5)
+    pub random_name: bool,
 }
