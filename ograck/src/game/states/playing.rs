@@ -70,6 +70,24 @@ pub fn update(game: &mut Game, input: &Input) {
                     }
                     game.scoreboard = build_leaderboard(entries);
                 }
+                Ok(Some(Message::S2CPiles {
+                    piles,
+                    version,
+                    recharges,
+                })) => {
+                    if version >= game.version_piles {
+                        game.piles = piles;
+                        game.version_piles = version;
+
+                        if recharges > game.nombre_recharges {
+                            if !game.is_zombie {
+                                game.batterie = 100.0;
+                            }
+
+                            game.nombre_recharges = recharges;
+                        }
+                    }
+                } // IA
                 Ok(Some(_)) => {}
                 Ok(None) => break,
 
@@ -83,6 +101,10 @@ pub fn update(game: &mut Game, input: &Input) {
         }
 
         if let Some(board) = &game.board {
+            if !game.is_zombie {
+                game.batterie =
+                    (game.batterie - get_frame_time() * (100.0 / 60.0)).clamp(0.0, 100.0);
+            }
             if game.board.is_none() || !game.initial_position_received {
                 return;
             }
@@ -97,6 +119,18 @@ pub fn update(game: &mut Game, input: &Input) {
                 }
 
                 game.movement_target = adjacent_empty_tile(board, game.position, direction);
+
+                if game.movement_target.is_none() && direction.0 != 0 && direction.1 != 0 {
+                    // est ce que le joueur se déplace en diagonale et y a un mur ?
+                    game.movement_target =
+                        adjacent_empty_tile(board, game.position, (direction.0, 0)); // deplacement horizontal
+
+                    if game.movement_target.is_none() {
+                        // y a un mur horizontal ?
+                        game.movement_target =
+                            adjacent_empty_tile(board, game.position, (0, direction.1)); // deplacement vertical
+                    }
+                }
             }
 
             if let Some(target) = game.movement_target {

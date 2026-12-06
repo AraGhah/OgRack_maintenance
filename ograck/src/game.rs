@@ -89,6 +89,13 @@ pub struct Game {
     pub obstacles_requested: bool,
 
     pub direction: (i32, i32),
+    pub batterie: f32,
+    ///
+    pub piles: Vec<(usize, usize)>,
+    pub version_piles: usize,
+    pub nombre_recharges: usize,
+    //IA
+
     // vrai des que le premier nom au hasard a ete donne, pour ne le faire qu'une fois (pour A5)
     pub initial_random_name_done: bool,
     pub initial_position_received: bool,
@@ -168,6 +175,10 @@ impl Game {
             board: None,
             obstacles_requested: false,
             direction: (0, 0),
+            batterie: 100.0,
+            piles: Vec::new(),
+            version_piles: 0,
+            nombre_recharges: 0,
             initial_random_name_done: false,
             initial_position_received: false,
             scoreboard: Vec::new(),

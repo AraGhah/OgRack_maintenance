@@ -63,6 +63,12 @@ pub enum Message {
         round: usize,
         entries: Vec<(String, u32, u32)>,
     }, // classement de fin de manche en mettant l'identifiant, points de la manche et le total
+
+    S2CPiles {
+        piles: Vec<(usize, usize)>,
+        version: usize,
+        recharges: usize,
+    }, //IA
 }
 
 impl Message {
@@ -111,6 +117,19 @@ impl Message {
                     .join(";");
                 format!("SCOREBOARD|{}|{}", round, entries).into_bytes()
             }
+            Message::S2CPiles {
+                piles,
+                version,
+                recharges,
+            } => {
+                let positions = piles
+                    .iter()
+                    .map(|(x, y)| format!("{}:{}", x, y))
+                    .collect::<Vec<_>>()
+                    .join(";");
+
+                format!("PILES|{}|{}|{}", version, recharges, positions).into_bytes()
+            } // IA
         }
     }
 
@@ -190,6 +209,32 @@ impl Message {
                 round: parts[1].parse().ok()?,
                 entries: parse_scoreboard_entries(parts[2])?,
             }),
+            "PILES" if parts.len() == 4 => {
+                let version = parts[1].parse().ok()?;
+                let recharges = parts[2].parse().ok()?;
+                let mut piles = Vec::new();
+
+                if !parts[3].is_empty() {
+                    for position in parts[3].split(';') {
+                        let coordonnees: Vec<&str> = position.split(':').collect();
+
+                        if coordonnees.len() != 2 {
+                            return None;
+                        }
+
+                        let x = coordonnees[0].parse().ok()?;
+                        let y = coordonnees[1].parse().ok()?;
+
+                        piles.push((x, y));
+                    }
+                }
+
+                Some(Message::S2CPiles {
+                    piles,
+                    version,
+                    recharges,
+                })
+            } // IA
             _ => None,
         }
     }

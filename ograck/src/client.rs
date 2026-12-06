@@ -22,7 +22,6 @@
 ///    │               │-----------------│               │
 ///    └───────────────┘                 └───────────────┘
 ///
-
 use crate::message::{MAX_UDP_DATAGRAM_SIZE, Message, is_valid_player_id};
 use crate::server::SERVER_PORT;
 use std::io;

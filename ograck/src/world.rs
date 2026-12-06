@@ -23,6 +23,8 @@ use std::time::{Duration, Instant};
 const WORLD_TICK: Duration = Duration::from_millis(20);
 const INITIAL_ZOMBIE_DELAY: Duration = Duration::from_secs(10);
 const ZOMBIFY_RETRY_INTERVAL: Duration = Duration::from_millis(500);
+const DELAI_APPARITION_PILE: Duration = Duration::from_secs(10);
+const DELAI_ENVOI_PILES: Duration = Duration::from_millis(500);
 
 // bareme des points
 const POINTS_PER_SURVIVAL_SECOND: u32 = 10;
@@ -40,6 +42,7 @@ struct PlayerState {
     is_zombie: bool,
     is_ready: bool,
     is_host: bool,
+    nombre_recharges: usize,
 }
 
 /// Donnees de la manche en cours, videes au debut de chaque manche
@@ -203,6 +206,10 @@ fn run(server: Arc<Server>, shutdown: Receiver<()>) -> io::Result<()> {
 
     let board = Board::new();
 
+    let mut piles: Vec<(usize, usize)> = Vec::new();
+    let mut derniere_apparition_pile = Instant::now();
+    let mut version_piles = 0;
+    let mut dernier_envoi_piles = Instant::now();
     loop {
         match shutdown.try_recv() {
             Ok(()) | Err(TryRecvError::Disconnected) => return Ok(()),
@@ -217,6 +224,18 @@ fn run(server: Arc<Server>, shutdown: Receiver<()>) -> io::Result<()> {
                         let previous_position = player.position;
 
                         player.position = Some((x, y));
+                        if game_started
+                            && !player.is_zombie
+                            && !pending_zombifications.contains_key(&id)
+                        {
+                            if let Some(index) =
+                                piles.iter().position(|position| *position == (x, y))
+                            {
+                                piles.remove(index);
+                                player.nombre_recharges += 1;
+                                version_piles += 1;
+                            }
+                        }
 
                         if position_needs_broadcast(previous_position, (x, y)) {
                             let update = Message::S2CPosition {
@@ -330,6 +349,7 @@ fn run(server: Arc<Server>, shutdown: Receiver<()>) -> io::Result<()> {
                         scoring.start_round(Instant::now());
                         server.set_game_started(Some(players.keys().cloned().collect()))?;
                         game_started = true;
+                        derniere_apparition_pile = Instant::now();
                     }
 
                     if game_started {
@@ -408,6 +428,43 @@ fn run(server: Arc<Server>, shutdown: Receiver<()>) -> io::Result<()> {
             }
         }
         scoring.resend_scoreboard(&players, &server, now)?; // A6
+
+        scoring.resend_scoreboard(&players, &server, now)?; // A6
+
+        if game_started {
+            let max_piles = players.len() / 2;
+
+            if piles.len() < max_piles
+                && derniere_apparition_pile.elapsed() >= DELAI_APPARITION_PILE
+            {
+                if let Some(position) = board.random_empty_tile() {
+                    if !piles.contains(&position)
+                        && !players
+                            .values()
+                            .any(|player| player.position == Some(position))
+                    {
+                        piles.push(position);
+                        derniere_apparition_pile = Instant::now();
+                        version_piles += 1;
+                    }
+                }
+            }
+
+            if dernier_envoi_piles.elapsed() >= DELAI_ENVOI_PILES {
+                for (id, player) in &players {
+                    server.send_to_one(
+                        id,
+                        &Message::S2CPiles {
+                            piles: piles.clone(),
+                            version: version_piles,
+                            recharges: player.nombre_recharges,
+                        },
+                    )?;
+                }
+
+                dernier_envoi_piles = Instant::now();
+            } // modification AI
+        }
 
         thread::sleep(WORLD_TICK);
     }

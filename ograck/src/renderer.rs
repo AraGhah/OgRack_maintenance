@@ -29,6 +29,15 @@ const SCOREBOARD_FIRST_LINE_OFFSET: f32 = 72.0; // du haut du panneau à la prem
 const SCOREBOARD_CORNER_RADIUS: f32 = 12.0;
 const SCOREBOARD_BACKGROUND: Color = Color::new(0.0, 0.0, 0.0, 0.75); // noir à 75% d opacite
 
+// Etiquettes au-dessus des personnages
+const LABEL_FONT_SIZE: u16 = 12;
+const LABEL_GAP: f32 = 4.0; // espace entre le haut du sprite et la ligne de base
+const LABEL_LINE_HEIGHT: f32 = 14.0; // decalage quand deux etiquettes se touchent
+const LABEL_SIDE_MARGIN: f32 = 4.0; // distance minimale avec les bords gauche et droit
+const LABEL_MIN_BASELINE: f32 = 14.0; // ligne de base minimale pres du bord haut
+const LABEL_MAX_CHARS: usize = 16; // au dela le nom est coupe et suivi de trois petits poitns
+const ZOMBIE_LABEL_COLOR: Color = Color::new(1.0, 0.35, 0.35, 1.0); // rouge clair
+
 /// Dessine la scène courante
 ///
 /// L'affichage dépend de l'état du jeu et utilise les ressources fournies
@@ -238,7 +247,6 @@ fn draw_host_join(game: &Game, assets: &Assets) {
     if let Some(error) = &game.connection_error {
         let error_dims = measure_text(error, Some(&assets.comic_font), 18, 1.0);
 
-
         draw_text_with_outline(
             error,
             (screen_width() - error_dims.width) / 2.0,
@@ -366,6 +374,7 @@ fn draw_lobby(game: &Game, assets: &Assets) {
     };
 
     let address_label_dims = measure_text(address_label, Some(&assets.comic_font), 15, 1.0);
+    let ip_dims = measure_text("255.255.255.255", Some(&assets.comic_font), 25, 1.0);
 
     draw_text_with_outline(
         address_label,
@@ -375,6 +384,30 @@ fn draw_lobby(game: &Game, assets: &Assets) {
         15,
         WHITE,
     );
+
+    if !game.is_host && game.client.is_none() {
+        draw_rounded_filled_rectangle(
+            80.0 - 10.0,
+            screen_height() / 6.0 - 25.0,
+            ip_dims.width + 30.0,
+            35.0,
+            8.0,
+            ORANGE,
+        );
+
+        let text_dims = measure_text(&game.input_ip, Some(&assets.comic_font), 25, 1.0);
+        let alpha = (get_time() * 4.0).sin() as f32 * 0.5 + 0.5;
+        let fade_color = Color::new(1.0, 1.0, 1.0, alpha);
+
+        draw_text_with_outline(
+            "|",
+            80.0 + text_dims.width + 3.0,
+            screen_height() / 6.0,
+            &assets.comic_font,
+            25,
+            fade_color,
+        ); // Copie du code du prof pour faire un curseur clignotant (appuyer sur entrer)
+    }
 
     draw_text_with_outline(
         if game.is_host {
@@ -454,7 +487,6 @@ fn draw_lobby(game: &Game, assets: &Assets) {
         let all_ready = !game.lobby_players.is_empty()
             && game.lobby_players.values().all(|player| player.is_ready);
 
-
         draw_text_with_outline(
             if all_ready {
                 "SPACE : lancer la partie"
@@ -474,6 +506,7 @@ fn calculer_luminosite(game: &Game, board: &Board, x: usize, y: usize) -> f32 {
     let delta_x = x as f32 - game.position[0].round();
     let delta_y = y as f32 - game.position[1].round();
     let distance = (delta_x * delta_x + delta_y * delta_y).sqrt(); // code du prof
+    let portee = 8.0 * (game.batterie / 100.0);
 
     let direction_x = game.direction.0 as f32;
     let direction_y = game.direction.1 as f32;
@@ -485,7 +518,7 @@ fn calculer_luminosite(game: &Game, board: &Board, x: usize, y: usize) -> f32 {
 
     let mut obstacle = false;
 
-    if !game.is_zombie && est_devant && distance <= 8.0 {
+    if !game.is_zombie && est_devant && distance <= portee {
         // eu recours a l'IA pour cette partie
         let etapes = (distance * 4.0).ceil() as usize;
 
@@ -506,8 +539,8 @@ fn calculer_luminosite(game: &Game, board: &Board, x: usize, y: usize) -> f32 {
 
     let luminosite = if game.is_zombie {
         1.0
-    } else if distance <= 8.0 && est_devant && !obstacle {
-        ((8.0 - distance) / 7.0).clamp(0.0, 1.0)
+    } else if game.batterie > 0.0 && distance <= portee && est_devant && !obstacle {
+        ((portee - distance) / 7.0).clamp(0.0, 1.0)
     } else {
         0.0
     };
@@ -528,7 +561,7 @@ fn draw_playing(game: &Game, assets: &Assets) {
                         Some(false) => ground,
                         None => continue,
                     };
-                let luminosite = calculer_luminosite(game, board, x, y);
+                    let luminosite = calculer_luminosite(game, board, x, y);
 
                     draw_texture_ex(
                         texture,
@@ -551,6 +584,29 @@ fn draw_playing(game: &Game, assets: &Assets) {
                 game.position[1].round() as usize,
             );
 
+            let mut labels = Vec::new(); // Etiquettes des personnages dessines
+
+            for (x, y) in &game.piles {
+                let luminosite = calculer_luminosite(game, board, *x, *y);
+
+                if luminosite == 0.0 {
+                    continue;
+                }
+
+                let taille = crate::game::TILE_SIZE as f32;
+
+                let position_x = *x as f32 * taille;
+                let position_y = *y as f32 * taille;
+
+                let couleur = Color::new(0.4 * luminosite, luminosite, 0.2 * luminosite, 1.0);
+
+                // Corps de la pile
+                draw_rectangle(position_x + 4.0, position_y + 4.0, 8.0, 10.0, couleur);
+
+                // Partie supérieure de la pile
+                draw_rectangle(position_x + 6.0, position_y + 2.0, 4.0, 2.0, couleur);
+            } // AI
+
             if board.is_empty_tile(player_tile.0, player_tile.1) {
                 let texture = if game.is_zombie { zombie } else { human };
 
@@ -567,18 +623,21 @@ fn draw_playing(game: &Game, assets: &Assets) {
                         ..Default::default()
                     },
                 );
+                // Etiquette du joueur local et toujours en pleine couleur
+                let label = player_label(&game.my_id, player_tile, game.is_zombie, 1.0, assets);
+                labels.push(label);
             }
 
-        for (id, (x, y)) in &game.other_players {
-            if !board.is_empty_tile(*x, *y) {
-                continue;
-            }
+            for (id, (x, y)) in &game.other_players {
+                if !board.is_empty_tile(*x, *y) {
+                    continue;
+                }
 
-            let luminosite = calculer_luminosite(game, board, *x, *y);
+                let luminosite = calculer_luminosite(game, board, *x, *y);
 
-            if luminosite == 0.0 {
-                continue;
-            }
+                if luminosite == 0.0 {
+                    continue;
+                }
                 let texture = if game
                     .other_player_zombie_states
                     .get(id)
@@ -603,12 +662,135 @@ fn draw_playing(game: &Game, assets: &Assets) {
                         ..Default::default()
                     },
                 );
+                // Etiquette de ce joueur est aussi visible que son sprite
+                let is_zombie = game.other_player_zombie_states.get(id) == Some(&true);
+                labels.push(player_label(id, (*x, *y), is_zombie, luminosite, assets));
             }
+            draw_player_labels(&labels, assets); // E12 apres tous les personnages
         } else {
             return;
         }
     }
     draw_scoreboard(game, assets); // A6
+
+    if !game.is_zombie {
+        let texte = format!("Batterie : {:.0}%", game.batterie);
+
+        let couleur = if game.batterie > 50.0 {
+            macroquad::color::GREEN
+        } else if game.batterie > 20.0 {
+            ORANGE
+        } else {
+            RED
+        };
+
+        draw_text_with_outline(
+            &texte,
+            20.0,
+            screen_height() - 20.0,
+            &assets.comic_font,
+            20,
+            couleur,
+        );
+    }
+}
+/// Etiquette a dessiner au-dessus d'un personnage E12
+struct PlayerLabel {
+    id: String,           // vrai identifiant, sert a l'ordre des decalages
+    text: String,         // texte affiche, coupe s'il est trop long
+    tile: (usize, usize), // tuile du personnage
+    width: f32,           // largeur du texte en pixels
+    color: Color,
+}
+
+/// Prepare l'etiquette d'un personnage qui vient d'etre dessine E12
+fn player_label(
+    id: &str,
+    tile: (usize, usize),
+    is_zombie: bool,
+    alpha: f32,
+    assets: &Assets,
+) -> PlayerLabel {
+    let text = truncate_label(id);
+    let width = measure_text(&text, Some(&assets.comic_font), LABEL_FONT_SIZE, 1.0).width;
+    let color = if is_zombie { ZOMBIE_LABEL_COLOR } else { WHITE };
+
+    PlayerLabel {
+        id: id.to_string(),
+        text,
+        tile,
+        width,
+        color: color.with_alpha(alpha),
+    }
+}
+
+/// Dessine toutes les etiquettes d'un coup, apres les personnages E12
+fn draw_player_labels(labels: &[PlayerLabel], assets: &Assets) {
+    for (label, (x, y)) in labels.iter().zip(place_labels(labels)) {
+        draw_text_with_outline(
+            &label.text,
+            x,
+            y,
+            &assets.comic_font,
+            LABEL_FONT_SIZE,
+            label.color,
+        );
+    }
+}
+
+/// Garde les 16 premiers caracteres suivis de ... si l'identifiant est plus long E12
+/// On coupe sur un caractere et pas sur un octet pour ne jamais couper une lettre accentuee
+fn truncate_label(id: &str) -> String {
+    match id.char_indices().nth(LABEL_MAX_CHARS) {
+        Some((cut, _)) => format!("{}...", &id[..cut]),
+        None => id.to_string(),
+    }
+}
+
+/// Calcule x et la ligne de base de chaque etiquette, dans le meme ordre E12
+/// Les etiquettes sont bornees aux bords gauche et droit, puis placees du plus grand au
+/// plus petit identifiant en montant d'une ligne tant qu'elles touchent une etiquette deja placee
+fn place_labels(labels: &[PlayerLabel]) -> Vec<(f32, f32)> {
+    let tile_size = crate::game::TILE_SIZE as f32;
+    let right_limit = crate::game::WINDOW_WIDTH as f32 - LABEL_SIDE_MARGIN;
+
+    // pour chaque etiquette on garde le centre en x deja borne, la ligne de base et la largeur
+    let mut boxes: Vec<(f32, f32, f32)> = labels
+        .iter()
+        .map(|label| {
+            let sprite_center = label.tile.0 as f32 * tile_size + tile_size / 2.0;
+            let left = (sprite_center - label.width / 2.0)
+                .min(right_limit - label.width)
+                .max(LABEL_SIDE_MARGIN);
+            let baseline = label.tile.1 as f32 * tile_size - LABEL_GAP;
+            (left + label.width / 2.0, baseline, label.width)
+        })
+        .collect();
+
+    let mut order: Vec<usize> = (0..labels.len()).collect();
+    order.sort_by(|a, b| labels[*b].id.cmp(&labels[*a].id));
+
+    for (rank, &index) in order.iter().enumerate() {
+        let placed = &order[..rank]; // celles qui viennent avant dans order
+        while placed.iter().any(|&j| labels_touch(boxes[index], boxes[j])) {
+            boxes[index].1 -= LABEL_LINE_HEIGHT;
+        }
+    }
+
+    // le minimum pres du bord haut vient a la fin
+    boxes
+        .iter()
+        .map(|(center_x, baseline, width)| {
+            (center_x - width / 2.0, baseline.max(LABEL_MIN_BASELINE))
+        })
+        .collect()
+}
+
+/// Vrai si deux etiquettes se touchent E12
+/// Chacune est donnee par son centre en x, sa ligne de base et sa largeur
+fn labels_touch(first: (f32, f32, f32), second: (f32, f32, f32)) -> bool {
+    (first.0 - second.0).abs() < (first.2 + second.2) / 2.0
+        && (first.1 - second.1).abs() < LABEL_LINE_HEIGHT
 }
 
 /// Dessine le classement de fin de manche en haut de l'ecran pendant 5 secondes
@@ -729,4 +911,3 @@ mod tests {
         assert_eq!(PROMPT_SEGMENTS[1], "ENTER");
     }
 }
-            

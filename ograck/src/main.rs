@@ -67,6 +67,8 @@ async fn main() {
     // etat de la manette conserve d'une image à l'autre
     let mut gilrs_state = GamepadState::new();
 
+    let mut game_music_playing = false;
+
     loop {
         clear_background(BLACK);
 
@@ -77,6 +79,21 @@ async fn main() {
         if game.get_state() == GameState::Disconnected {
             if get_last_key_pressed().is_some() {
                 break;
+            }
+
+            if game.get_state() == game::GameState::Playing && !game_music_playing {
+                if let Some(music) = &assets.game_music {
+                    play_sound(
+                        music,
+                        PlaySoundParams {
+                            looped: true,
+                            volume: 1.0,
+                        },
+                    );
+                    game_music_playing = true;
+                }
+            } else if game.get_state() != game::GameState::Playing {
+                game_music_playing = false;
             }
 
             renderer::draw(&game, &assets);
