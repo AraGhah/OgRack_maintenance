@@ -22,17 +22,18 @@
 ///    │               │-----------------│               │
 ///    └───────────────┘                 └───────────────┘
 ///
+use crate::message::{MAX_UDP_DATAGRAM_SIZE, Message, is_valid_player_id};
+use crate::server::SERVER_PORT;
 use std::io;
 use std::net::{SocketAddr, UdpSocket};
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use crate::message::{MAX_UDP_DATAGRAM_SIZE, Message, is_valid_player_id};
-use crate::server::SERVER_PORT;
-
 const CLIENT_TICK: Duration = Duration::from_millis(100);
 const CLIENT_ID_TIMEOUT: Duration = Duration::from_secs(5);
+const KEEP_ALIVE_INTERVAL: Duration = Duration::from_millis(100);
+const SERVER_TIMEOUT: Duration = Duration::from_secs(5);
 
 enum ClientCommand {
     Send(Vec<u8>),
@@ -54,19 +55,20 @@ impl Client {
         {
             return Err("Identifiant invalide".to_string());
         }
-        
+
         let full_address = if server_address.contains(':') {
             server_address.to_string()
         } else {
             format!("{server_address}:{SERVER_PORT}")
         };
-        
+
         let server_address = full_address
             .parse::<SocketAddr>()
             .map_err(|_| "Adresse IP : format invalide".to_string())?;
-        
+
         let socket = UdpSocket::bind("0.0.0.0:0")
             .map_err(|error| format!("Échec de liaison du client: {error}"))?;
+
         socket
             .send_to(
                 &match requested_id {
@@ -77,6 +79,13 @@ impl Client {
                 server_address,
             )
             .map_err(|error| format!("Échec de requête de l'identifiant client: {error}"))?;
+
+        //1er log verifier la demande envoyee:
+        log::debug!(
+            "La demande  envoyee a {:?} a l'adresse suivante: {}",
+            requested_id,
+            server_address
+        );
 
         let deadline = Instant::now() + CLIENT_ID_TIMEOUT;
         let mut buffer = [0u8; MAX_UDP_DATAGRAM_SIZE];
@@ -93,6 +102,13 @@ impl Client {
 
             match socket.recv_from(&mut buffer) {
                 Ok((amount, address)) if address == server_address => {
+                    //2eme log attendre la reponse du client:
+                    log::debug!(
+                        "la reponse recue {:?}, nombre d'octets {:?} et l'adresse de l'expediteur {}",
+                        String::from_utf8_lossy(&buffer[..amount]),
+                        amount,
+                        address
+                    );
                     if let Some(Message::NETReturnID { id }) =
                         Message::deserialize(&buffer[..amount])
                     {
@@ -106,6 +122,21 @@ impl Client {
                         Some(Message::NETIDTaken)
                     ) {
                         return Err("Identifiant indisponible".to_string());
+                    }
+                    if matches!(
+                        Message::deserialize(&buffer[..amount]),
+                        Some(Message::NETServerFull)
+                    ) {
+                        return Err(
+                            "La partie est complète : il ne reste plus de places disponibles."
+                                .to_string(),
+                        );
+                    }
+                    if matches!(
+                        Message::deserialize(&buffer[..amount]),
+                        Some(Message::NETGameAlreadyStarted)
+                    ) {
+                        return Err("La partie a déjà commencé.".to_string());
                     }
                 }
                 Ok(_) => {}
@@ -130,7 +161,7 @@ impl Client {
 
         let (command_tx, command_rx) = mpsc::channel();
         let (received_tx, received_rx) = mpsc::channel();
-        
+
         let worker_client_id = client_id.clone();
 
         let worker = thread::spawn(move || {
@@ -155,15 +186,29 @@ impl Client {
     pub fn send(&self, message: &Message) -> io::Result<()> {
         self.commands
             .send(ClientCommand::Send(message.serialize()))
-            .map_err(|error| io::Error::new(io::ErrorKind::BrokenPipe, error))
+            .map_err(|error| io::Error::new(io::ErrorKind::BrokenPipe, error))?;
+
+        //log la commande est dans le canal
+        log::debug!(
+            "la commande est place dans le canal {}",
+            String::from_utf8_lossy(&message.serialize())
+        );
+        Ok(())
     }
 
     /// Récupère un message reçu du serveur.
-    /// 
+    ///
     /// Cette méthode est non-bloquante et retourne Ok(None) s'il n'y a pas de message.
     pub fn receive(&self) -> io::Result<Option<Message>> {
         match self.received_messages.try_recv() {
-            Ok(message) => Ok(Some(message)),
+            Ok(message) => {
+                //log message recu
+                log::debug!(
+                    "message recuperer du canal {}",
+                    String::from_utf8_lossy(&message.serialize())
+                );
+                Ok(Some(message))
+            }
             Err(TryRecvError::Empty) => Ok(None),
             Err(TryRecvError::Disconnected) => Err(io::Error::new(
                 io::ErrorKind::BrokenPipe,
@@ -196,6 +241,8 @@ fn run(
     received_messages: Sender<Message>,
 ) -> io::Result<()> {
     let mut buffer = [0u8; MAX_UDP_DATAGRAM_SIZE];
+    let mut last_keepalive_sent = Instant::now();
+    let mut last_received_response = Instant::now();
 
     loop {
         loop {
@@ -207,27 +254,64 @@ fn run(
                 Err(TryRecvError::Empty) => break,
             }
         }
+        if last_keepalive_sent.elapsed() >= KEEP_ALIVE_INTERVAL {
+            let keep_alive = Message::NETKeepAlive {
+                id: client_id.clone(),
+            };
 
+            socket.send_to(&keep_alive.serialize(), server_address)?;
+            last_keepalive_sent = Instant::now();
+        }
+
+        // Détecter une absence prolongée de réponse du serveur.
+        if last_received_response.elapsed() >= SERVER_TIMEOUT {
+            if received_messages.send(Message::NETServerShutdown).is_err() {
+                eprintln!("Impossible d'envoyer le message au jeu");
+            }
+
+            return Ok(());
+        }
         match socket.recv_from(&mut buffer) {
-            Ok((amount, _)) => {
-                if let Some(message) = Message::deserialize(&buffer[..amount])
-                    && received_messages.send(message).is_err()
-                {
-                    return Ok(());
+            Ok((amount, address)) if address == server_address => {
+                log::debug!(
+                    "Le worker reçoit un paquet {:?}",
+                    String::from_utf8_lossy(&buffer[..amount])
+                );
+
+                if let Some(message) = Message::deserialize(&buffer[..amount]) {
+                    match message {
+                        Message::NETServerAlive => {
+                            last_received_response = Instant::now();
+                        }
+
+                        Message::NETServerShutdown => {
+                            if received_messages.send(Message::NETServerShutdown).is_err() {
+                                eprintln!("Impossible d'envoyer le message au jeu");
+                            }
+
+                            return Ok(());
+                        }
+
+                        other_message => {
+                            if received_messages.send(other_message).is_err() {
+                                return Ok(());
+                            }
+                        }
+                    }
                 }
             }
+
+            // Ignorer les paquets provenant d'une autre adresse.
+            Ok(_) => {}
+
             Err(error)
                 if matches!(
                     error.kind(),
-                    io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
-                ) =>
-            {
-                let keep_alive = Message::NETKeepAlive {
-                    id: client_id.clone(),
-                };
-                socket.send_to(&keep_alive.serialize(), server_address)?;
-            }
-            Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+                    io::ErrorKind::WouldBlock
+                        | io::ErrorKind::TimedOut
+                        | io::ErrorKind::Interrupted
+                ) => {}
+
             Err(error) => return Err(error),
         }
     }

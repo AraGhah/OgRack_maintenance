@@ -4,5 +4,8 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+env_logger = "0.11.12"
+gilrs = "0.11.2"
+log = { version = "0.4.35", features = ["release_max_level_off"] }
 macroquad = { version = "0.4.16", features = ["audio"] }
 rand = "0.10.3"

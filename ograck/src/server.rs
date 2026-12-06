@@ -25,7 +25,7 @@
 ///    │               │-----------------│               │
 ///    └───────────────┘                 └───────────────┘
 ///
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io;
 use std::net::{SocketAddr, UdpSocket};
 use std::sync::Mutex;
@@ -40,10 +40,13 @@ pub const KEEPALIVE_TIMEOUT: Duration = Duration::from_millis(500);
 
 const SERVER_TICK: Duration = Duration::from_millis(100);
 const CLIENT_ID_COUNT: usize = 1_000;
+const MAX_PLAYERS: usize = 8; // M12 : nombre maximal de joueurs dans une partie
 
 enum ServerCommand {
     SendToAllExcept(String, Vec<u8>),
     SendToOne(String, Vec<u8>),
+    // Some(joueurs admis)au lancement de la partie, None à la fin (C11)
+    SetGameStarted(Option<HashSet<String>>),
     Shutdown,
 }
 
@@ -99,15 +102,22 @@ impl Server {
             .map_err(|error| io::Error::new(io::ErrorKind::BrokenPipe, error))
     }
 
+    // Indique au serveur que la partie commence ou se termine (C11)
+
+    pub fn set_game_started(&self, admitted_players: Option<HashSet<String>>) -> io::Result<()> {
+        self.commands
+            .send(ServerCommand::SetGameStarted(admitted_players))
+            .map_err(|error| io::Error::new(io::ErrorKind::BrokenPipe, error))
+    }
+
     /// Récupère un message reçu d'un client
-    /// 
     /// Cette méthode est non-bloquante et retourne Ok(None) s'il n'y a pas de message.
     pub fn receive(&self) -> io::Result<Option<Message>> {
         let received_messages = self
             .received_messages
             .lock()
             .map_err(|_| io::Error::other("Server receive lock is poisoned"))?;
-        
+
         match received_messages.try_recv() {
             Ok(message) => Ok(Some(message)),
             Err(TryRecvError::Empty) => Ok(None),
@@ -142,6 +152,10 @@ fn run(
     let mut clients: HashMap<String, ClientInfo> = HashMap::new();
     let mut buffer = [0u8; MAX_UDP_DATAGRAM_SIZE];
 
+    // Permet de verifier si la partie est commencee et qui etait present au lencement (C11)
+    let mut game_started = false;
+    let mut admitted_players: HashSet<String> = HashSet::new();
+
     loop {
         loop {
             match commands.try_recv() {
@@ -151,7 +165,13 @@ fn run(
                         if client_id == &excluded_client_id {
                             continue;
                         }
-
+                        //log envoi a chaqun sauf le client
+                        log::debug!(
+                            "destinataire {:?}, son adresse {} et contenue de message {}",
+                            client_id,
+                            client.address,
+                            String::from_utf8_lossy(&bytes)
+                        );
                         if let Err(error) = socket.send_to(&bytes, client.address) {
                             eprintln!(
                                 "Échec de communication avec le client {}: {error}",
@@ -162,6 +182,13 @@ fn run(
                 }
                 Ok(ServerCommand::SendToOne(client_id, bytes)) => {
                     prune_expired_clients(&mut clients, &received_messages)?;
+
+                    //log envoi a un seul client
+                    log::debug!(
+                        "destinataire {:?} et contenue de message {}",
+                        client_id,
+                        String::from_utf8_lossy(&bytes)
+                    );
                     if let Some(client) = clients.get(&client_id)
                         && let Err(error) = socket.send_to(&bytes, client.address)
                     {
@@ -171,26 +198,69 @@ fn run(
                         );
                     }
                 }
-                Ok(ServerCommand::Shutdown) | Err(TryRecvError::Disconnected) => return Ok(()),
+                Ok(ServerCommand::SetGameStarted(players)) => {
+                    game_started = players.is_some();
+                    admitted_players = players.unwrap_or_default();
+                }
+                Ok(ServerCommand::Shutdown) | Err(TryRecvError::Disconnected) => {
+                    let shutdown_message = Message::NETServerShutdown.serialize();
+                    for client in clients.values() {
+                        if let Err(error) = socket.send_to(&shutdown_message, client.address) {
+                            eprintln!(
+                                "Échec de communication avec le client {}: {error}",
+                                client.address
+                            );
+                        }
+                    }
+                    return Ok(());
+                }
                 Err(TryRecvError::Empty) => break,
             }
         }
 
         match socket.recv_from(&mut buffer) {
             Ok((amount, address)) => {
+                //log recuperer les paquets
+                log::debug!(
+                    "la reponse recue {:?}, nombre d'octets {:?} et l'adresse de l'expediteur {}",
+                    String::from_utf8_lossy(&buffer[..amount]),
+                    amount,
+                    address
+                );
                 if let Some(message) = Message::deserialize(&buffer[..amount]) {
                     match message {
                         Message::NETKeepAlive { id } => {
-                            clients.insert(
-                                id,
-                                ClientInfo {
-                                    address,
-                                    last_seen: Instant::now(),
-                                },
-                            );
+                            //log si le client est toujours actif
+                            log::debug!("Le serveur recoit le keep-alive de {}", id);
+                            // apres le lancement, un inconnu est ignore
+                            if can_join_game(game_started, admitted_players.contains(&id)) {
+                                clients.insert(
+                                    id,
+                                    ClientInfo {
+                                        address,
+                                        last_seen: Instant::now(),
+                                    },
+                                );
+                            }
+                            if let Err(error) =
+                                socket.send_to(&Message::NETServerAlive.serialize(), address)
+                            {
+                                eprintln!(
+                                    "Échec de l'envoi du signal de vide a ladresse : {address} avec l'erreur: {error}",
+                                );
+                            }
                         }
                         Message::NETGetID => {
-                            if let Some(id) = generate_client_id(&clients) {
+                            //m12
+                            if is_full(&clients) {
+                                socket.send_to(&Message::NETServerFull.serialize(), address)?;
+                            } else if !can_join_game(game_started, false) {
+                                // un identifiant genere est toujours nouveau
+                                socket.send_to(
+                                    &Message::NETGameAlreadyStarted.serialize(),
+                                    address,
+                                )?;
+                            } else if let Some(id) = generate_client_id(&clients) {
                                 clients.insert(
                                     id.clone(),
                                     ClientInfo {
@@ -208,7 +278,16 @@ fn run(
                         Message::NETRegisterID { id } => {
                             prune_expired_clients(&mut clients, &received_messages)?;
 
-                            if can_register_client_id(&clients, &id) {
+                            //m12
+                            if is_full(&clients) {
+                                socket.send_to(&Message::NETServerFull.serialize(), address)?;
+                            } else if !can_join_game(game_started, admitted_players.contains(&id)) {
+                                // partie commencée et joueur inconnu
+                                socket.send_to(
+                                    &Message::NETGameAlreadyStarted.serialize(),
+                                    address,
+                                )?;
+                            } else if can_register_client_id(&clients, &id) {
                                 clients.insert(
                                     id.clone(),
                                     ClientInfo {
@@ -319,4 +398,25 @@ fn prune_expired_clients(clients: &mut HashMap<String, ClientInfo>, received_mes
 /// Vérifie si un identifiant peut être accepté
 fn can_register_client_id(clients: &HashMap<String, ClientInfo>, id: &str) -> bool {
     is_valid_player_id(id) && !clients.keys().any(|existing| player_ids_equivalent(existing, id))
+}
+
+/// Vérifie si la partie a atteint le nombre maximal de joueurs (M12)
+fn is_full(clients: &HashMap<String, ClientInfo>) -> bool {
+    clients.len() >= MAX_PLAYERS
+}
+
+// Verifie si un joueur peut entrer dans la partie
+// Apres le lancement, seuls les joueurs admis au lancement peuvent revenir
+fn can_join_game(game_started: bool, is_known_player: bool) -> bool {
+    !game_started || is_known_player
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn c11_nouveau_joueur_refuse_apres_le_lancement() {
+        assert!(!can_join_game(true, false));
+    }
 }
