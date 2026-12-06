@@ -35,6 +35,9 @@ const INITIAL_ZOMBIE_BASE_POINTS: u32 = 150; // remplace les points de survie du
 const INITIAL_ZOMBIE_FIRST_CAPTURE_BONUS: u32 = 60;
 const MIN_HUMANS_FOR_LAST_HUMAN_BONUS: usize = 2; // humains qui restent apres le choix du zombie 0
 const SCOREBOARD_RESEND_INTERVAL: Duration = Duration::from_millis(500);
+const POINTS_POUR_GAGNER: u32 = 500;
+const PAUSE_ENTRE_MANCHES: Duration = Duration::from_secs(5);
+const INTERVALLE_ENVOI_MANCHE: Duration = Duration::from_millis(500);
 
 #[derive(Default)]
 struct PlayerState {
@@ -199,7 +202,10 @@ fn run(server: Arc<Server>, shutdown: Receiver<()>) -> io::Result<()> {
     let mut simulation_started = None;
     let mut initial_zombie_selected = false;
     let mut game_started = false;
-
+    let mut numero_manche: usize = 1;
+    let mut manche_finie = false;
+    let mut debut_pause: Option<Instant> = None;
+    let mut dernier_envoi_manche: Option<Instant> = None;
     let mut previous_initial_zombie: Option<String> = None;
 
     let mut scoring = Scoring::default(); // A6 pointage de la partie
@@ -219,51 +225,56 @@ fn run(server: Arc<Server>, shutdown: Receiver<()>) -> io::Result<()> {
         while let Some(message) = server.receive()? {
             match message {
                 Message::C2SPosition { id, x, y } => {
-                    if board.is_empty_tile(x, y) {
-                        let player = players.entry(id.clone()).or_default();
-                        let previous_position = player.position;
+                    if debut_pause.is_none() && !manche_finie {
+                        if board.is_empty_tile(x, y) {
+                            let player = players.entry(id.clone()).or_default();
+                            let previous_position = player.position;
 
-                        player.position = Some((x, y));
-                        if game_started
-                            && !player.is_zombie
-                            && !pending_zombifications.contains_key(&id)
-                        {
-                            if let Some(index) =
-                                piles.iter().position(|position| *position == (x, y))
+                            player.position = Some((x, y));
+                            if game_started
+                                && !player.is_zombie
+                                && !pending_zombifications.contains_key(&id)
                             {
-                                piles.remove(index);
-                                player.nombre_recharges += 1;
-                                version_piles += 1;
+                                if let Some(index) =
+                                    piles.iter().position(|position| *position == (x, y))
+                                {
+                                    piles.remove(index);
+                                    player.nombre_recharges += 1;
+                                    version_piles += 1;
+                                }
                             }
-                        }
 
-                        if position_needs_broadcast(previous_position, (x, y)) {
-                            let update = Message::S2CPosition {
-                                id: id.clone(),
-                                x,
-                                y,
-                            };
+                            if position_needs_broadcast(previous_position, (x, y)) {
+                                let update = Message::S2CPosition {
+                                    id: id.clone(),
+                                    x,
+                                    y,
+                                };
 
-                            server.send_to_all_except(&id, &update)?;
+                                server.send_to_all_except(&id, &update)?;
+                            }
                         }
                     }
                 }
+
                 Message::C2SZombieState { id, is_zombie } => {
-                    let player = players.entry(id.clone()).or_default();
-                    let state_changed = player.is_zombie != is_zombie;
+                    if debut_pause.is_none() && !manche_finie {
+                        let player = players.entry(id.clone()).or_default();
+                        let state_changed = player.is_zombie != is_zombie;
 
-                    player.is_zombie = is_zombie;
+                        player.is_zombie = is_zombie;
 
-                    if is_zombie {
-                        pending_zombifications.remove(&id);
-                    }
+                        if is_zombie {
+                            pending_zombifications.remove(&id);
+                        }
 
-                    if state_changed {
-                        let update = Message::S2CZombieState {
-                            id: id.clone(),
-                            is_zombie,
-                        };
-                        server.send_to_all_except(&id, &update)?;
+                        if state_changed {
+                            let update = Message::S2CZombieState {
+                                id: id.clone(),
+                                is_zombie,
+                            };
+                            server.send_to_all_except(&id, &update)?;
+                        }
                     }
                 }
                 Message::C2SLobbyState {
@@ -352,7 +363,7 @@ fn run(server: Arc<Server>, shutdown: Receiver<()>) -> io::Result<()> {
                         derniere_apparition_pile = Instant::now();
                     }
 
-                    if game_started {
+                    if game_started && debut_pause.is_none() && !manche_finie {
                         for player_id in players.keys() {
                             server.send_to_one(player_id, &Message::S2CStartGame)?;
                         }
@@ -391,47 +402,171 @@ fn run(server: Arc<Server>, shutdown: Receiver<()>) -> io::Result<()> {
             }
         }
 
-        let mut pending_ids: HashSet<String> = pending_zombifications.keys().cloned().collect();
+        let now: Instant = Instant::now();
 
-        if !initial_zombie_selected
-            && simulation_started.is_some_and(|started| started.elapsed() >= INITIAL_ZOMBIE_DELAY)
-            && let Some(id) = choose_initial_zombie(
-                &players,
-                &pending_ids,
-                previous_initial_zombie.as_ref().map(|name| name.as_str()),
-            )
-        {
-            server.send_to_one(&id, &Message::S2CZombify)?;
+        if game_started && debut_pause.is_none() && !manche_finie {
+            let mut pending_ids: HashSet<String> = pending_zombifications.keys().cloned().collect();
 
-            pending_zombifications.insert(id.clone(), Instant::now());
-            scoring.record_initial_zombie(&id);
-            pending_ids.insert(id.clone());
+            if !initial_zombie_selected
+                && simulation_started
+                    .is_some_and(|started| started.elapsed() >= INITIAL_ZOMBIE_DELAY)
+                && let Some(id) = choose_initial_zombie(
+                    &players,
+                    &pending_ids,
+                    previous_initial_zombie.as_ref().map(|name| name.as_str()),
+                )
+            {
+                server.send_to_one(&id, &Message::S2CZombify)?;
 
-            previous_initial_zombie = Some(id);
+                pending_zombifications.insert(id.clone(), Instant::now());
+                scoring.record_initial_zombie(&id);
+                pending_ids.insert(id.clone());
 
-            initial_zombie_selected = true;
-        }
+                previous_initial_zombie = Some(id);
 
-        let capture_time = Instant::now(); // A6 meme moment pour toutes les captures du meme tick
-        for (id, zombie_id) in find_zombification_candidates(&players, &pending_ids) {
-            server.send_to_one(&id, &Message::S2CZombify)?;
-            pending_zombifications.insert(id.clone(), Instant::now());
-            scoring.record_capture(id, zombie_id, capture_time);
-        }
+                initial_zombie_selected = true;
+            }
 
-        let now = Instant::now();
-        for (id, last_sent) in &mut pending_zombifications {
-            if now.duration_since(*last_sent) >= ZOMBIFY_RETRY_INTERVAL {
-                server.send_to_one(id, &Message::S2CZombify)?;
+            let capture_time = Instant::now(); // A6 meme moment pour toutes les captures du meme tick
 
-                *last_sent = now;
+            for (id, zombie_id) in find_zombification_candidates(&players, &pending_ids) {
+                server.send_to_one(&id, &Message::S2CZombify)?;
+                pending_zombifications.insert(id.clone(), Instant::now());
+                scoring.record_capture(id, zombie_id, capture_time);
+            }
+
+            for (id, last_sent) in &mut pending_zombifications {
+                if last_sent.elapsed() >= ZOMBIFY_RETRY_INTERVAL {
+                    server.send_to_one(id, &Message::S2CZombify)?;
+
+                    *last_sent = Instant::now();
+                }
+            }
+            let mut tous_zombies = true;
+
+            for player in players.values() {
+                if !player.is_zombie {
+                    tous_zombies = false;
+                    break;
+                }
+            }
+
+            if initial_zombie_selected
+                && !players.is_empty()
+                && pending_zombifications.is_empty()
+                && tous_zombies
+            {
+                scoring.finish_round(numero_manche, &players, &server)?;
+
+                debut_pause = Some(now);
+
+                manche_finie = false;
+
+                for score in scoring.total_scores.values() {
+                    if *score >= POINTS_POUR_GAGNER {
+                        manche_finie = true;
+                        break;
+                    }
+                }
             }
         }
-        scoring.resend_scoreboard(&players, &server, now)?; // A6
 
         scoring.resend_scoreboard(&players, &server, now)?; // A6
+        if let Some(debut) = debut_pause
+            && !manche_finie
+            && now.duration_since(debut) >= PAUSE_ENTRE_MANCHES
+        {
+            let mut ids: Vec<String> = Vec::new();
+            for id in players.keys() {
+                ids.push(id.clone());
+            }
+            ids.sort();
 
-        if game_started {
+            let mut positions = Vec::new();
+
+            for _ in &ids {
+                match board.initial_position(&positions) {
+                    Some(position) => positions.push(position),
+                    None => break,
+                }
+            }
+
+            if positions.len() == ids.len() {
+                for (index, id) in ids.iter().enumerate() {
+                    if let Some(player) = players.get_mut(id) {
+                        player.position = Some(positions[index]);
+                        player.is_zombie = false;
+                    }
+                }
+
+                pending_zombifications.clear();
+                initial_zombie_selected = false;
+                numero_manche += 1;
+                simulation_started = Some(now);
+                scoring.start_round(now);
+                debut_pause = None;
+                dernier_envoi_manche = None;
+            }
+        }
+
+        if game_started
+            && dernier_envoi_manche
+                .is_none_or(|dernier| now.duration_since(dernier) >= INTERVALLE_ENVOI_MANCHE)
+        {
+            let mut etat: u8 = 0;
+
+            if manche_finie {
+                etat = 2;
+            } else if debut_pause.is_some() {
+                etat = 1;
+            }
+
+            let meilleur_score = scoring.total_scores.values().copied().max();
+
+            for (id, player) in &players {
+                if let Some((x, y)) = player.position {
+                    let gagnant = manche_finie
+                        && meilleur_score.is_some()
+                        && scoring.total_scores.get(id).copied() == meilleur_score;
+
+                    server.send_to_one(
+                        id,
+                        &Message::S2CManche {
+                            numero: numero_manche,
+                            etat,
+                            x,
+                            y,
+                            gagnant,
+                        },
+                    )?;
+
+                    for (autre_id, autre_joueur) in &players {
+                        if autre_id == id {
+                            continue;
+                        }
+
+                        if let Some((x, y)) = autre_joueur.position {
+                            server.send_to_one(
+                                id,
+                                &Message::S2CPosition {
+                                    id: autre_id.clone(),
+                                    x,
+                                    y,
+                                },
+                            )?;
+                        }
+
+                        server.send_to_one(
+                            id,
+                            &Message::S2CZombieState {
+                                id: autre_id.clone(),
+                                is_zombie: autre_joueur.is_zombie,
+                            },
+                        )?;
+                    }
+                }
+            }
+            dernier_envoi_manche = Some(now);
             let max_piles = players.len() / 2;
 
             if piles.len() < max_piles

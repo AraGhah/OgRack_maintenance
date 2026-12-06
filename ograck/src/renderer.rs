@@ -57,42 +57,26 @@ pub fn draw(game: &Game, assets: &Assets) {
         }
 
         GameState::Playing => {
-            draw_playing(game, assets);
+            if game.etat_manche == 2 {
+                if let Some(background) = &assets.end_background {
+                    draw_cover_background(background);
+                }
+                draw_scoreboard(game, assets);
+            } else {
+                draw_playing(game, assets);
+            }
         }
         GameState::Disconnected => {
             draw_disconnected(assets);
         }
     }
 }
+
+///Dessine la scene de connection perdue 
 fn draw_disconnected(assets: &Assets) {
-    let message = "La connexion avec le serveur a été perdue.";
-    let instruction = "Appuyez sur une touche pour quitter.";
-
-    let message_size = 28;
-    let instruction_size = 20;
-
-    let message_dims = measure_text(message, Some(&assets.comic_font), message_size, 1.0);
-
-    let instruction_dims =
-        measure_text(instruction, Some(&assets.comic_font), instruction_size, 1.0);
-
-    draw_text_with_outline(
-        message,
-        (screen_width() - message_dims.width) / 2.0,
-        screen_height() / 2.0,
-        &assets.comic_font,
-        message_size,
-        RED,
-    );
-
-    draw_text_with_outline(
-        instruction,
-        (screen_width() - instruction_dims.width) / 2.0,
-        screen_height() / 2.0 + 45.0,
-        &assets.comic_font,
-        instruction_size,
-        WHITE,
-    );
+    if let Some(background) = &assets.disconnected_background {
+        draw_cover_background(background);
+    }
 }
 
 /// Dessine la scène d'introduction (écran titre)

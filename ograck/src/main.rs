@@ -68,7 +68,7 @@ async fn main() {
     let mut gilrs_state = GamepadState::new();
 
     let mut game_music_playing = false;
-
+    let mut end_scene_started = false;
     loop {
         clear_background(BLACK);
 
@@ -145,9 +145,11 @@ async fn main() {
                     assets.uncharge_lobby().await;
                     assets.uncharge_intro_music().await;
                     assets.uncharge_playing().await;
-
+                    assets.load_disconnected().await;
                     walking_state = WalkingState::None;
                     zombie_sound_playing = false;
+                    assets.uncharge_end_scene();
+                    end_scene_started = false;
                 }
             }
         }
@@ -155,8 +157,39 @@ async fn main() {
         // Preparer les ressources de la partie progressivement.
         if current_state == GameState::Lobby || current_state == GameState::Playing {
             if !assets.playing_assets_loaded().await {
-                assets.charge_next_playing().await;
+                assets.load_next_playing().await;
             }
+        }
+
+        if current_state == GameState::Playing && game.etat_manche == 2 && !end_scene_started {
+            if let Some(music) = &assets.game_music {
+                stop_sound(music);
+            }
+
+            if let Some(sound) = &assets.human_footsteps_sound {
+                stop_sound(sound);
+            }
+
+            if let Some(sound) = &assets.zombie_groaning_sound {
+                stop_sound(sound);
+            }
+
+            walking_state = WalkingState::None;
+            zombie_sound_playing = false;
+
+            assets.load_end_scene(game.partie_gagnee).await;
+
+            if let Some(music) = &assets.end_music {
+                play_sound(
+                    music,
+                    PlaySoundParams {
+                        looped: true,
+                        volume: 1.0,
+                    },
+                );
+            }
+
+            end_scene_started = true;
         }
 
         let in_movement = current_state == Playing && game.position != previous_position;
@@ -166,7 +199,7 @@ async fn main() {
             Some(zombie_sound) => {
                 let volume = zombie_volume(&game);
 
-                if current_state == Playing && volume > 0.0 {
+                if current_state == Playing && game.etat_manche == 0 && volume > 0.0 {
                     if !zombie_sound_playing {
                         play_sound(
                             zombie_sound,
@@ -588,5 +621,5 @@ mod tests {
 
         assert_eq!(first, (0, 5));
         assert_eq!(second, (50, 40));
-    }   
+    }
 }

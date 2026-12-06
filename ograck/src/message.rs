@@ -69,12 +69,29 @@ pub enum Message {
         version: usize,
         recharges: usize,
     }, //IA
+
+    //bloc de sc2manche genere par IA
+    S2CManche {
+        numero: usize,
+        etat: u8,
+        x: usize,
+        y: usize,
+        gagnant: bool,
+    },
 }
 
 impl Message {
     // Sérialisation ultra-simple en texte pour éviter les dépendances lourdes (Serde)
     pub fn serialize(&self) -> Vec<u8> {
         match self {
+            //Message de s2cManche genere par IA
+            Message::S2CManche {
+                numero,
+                etat,
+                x,
+                y,
+                gagnant,
+            } => format!("MANCHE|{}|{}|{}|{}|{}", numero, etat, x, y, gagnant).into_bytes(), // ligne genere par IA
             Message::NETGetID => "GID".to_string().into_bytes(),
             Message::NETKeepAlive { id } => format!("KEEP|{}", id).into_bytes(),
             Message::NETReturnID { id } => format!("RID|{}", id).into_bytes(),
@@ -143,6 +160,27 @@ impl Message {
         }
 
         match parts[0] {
+            //bloc de manche generee par IA
+            "MANCHE" if parts.len() == 6 => {
+                let numero = parts[1].parse().ok()?;
+                let etat: u8 = parts[2].parse().ok()?;
+                let x = parts[3].parse().ok()?;
+                let y = parts[4].parse().ok()?;
+                let gagnant = parts[5].parse().ok()?;
+
+                if etat > 2 {
+                    return None;
+                }
+
+                Some(Message::S2CManche {
+                    numero,
+                    etat,
+                    x,
+                    y,
+                    gagnant,
+                })
+            } //IA se termine ici
+
             "GID" if parts.len() == 1 => Some(Message::NETGetID),
             "KEEP" if parts.len() == 2 => {
                 let id = parts[1].to_string();

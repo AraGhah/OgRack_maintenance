@@ -16,6 +16,9 @@ pub struct Assets {
     pub ground: Option<Texture2D>,
     pub human_footsteps_sound: Option<Sound>,
     pub zombie_groaning_sound: Option<Sound>,
+    pub disconnected_background: Option<Texture2D>,
+    pub end_background: Option<Texture2D>,
+    pub end_music: Option<Sound>,
 }
 
 impl Assets {
@@ -45,6 +48,9 @@ impl Assets {
             ground: None,
             human_footsteps_sound: None,
             zombie_groaning_sound: None,
+            disconnected_background: None,
+            end_background: None,
+            end_music: None,
         }
     }
 
@@ -63,9 +69,39 @@ impl Assets {
         }
     }
 
+    //Charger la scene de fin
+    pub async fn load_end_scene(&mut self, won: bool) {
+        let image_path = if won {
+            "./assets/victory_screen.png"
+        } else {
+            "./assets/defeat_screen.png"
+        };
+
+        let music_path = if won {
+            "./assets/victory_sound_effect.wav"
+        } else {
+            "./assets/defeat_sound_effect.wav"
+        };
+
+        if self.end_background.is_none() {
+            self.end_background = Some(load_texture(image_path).await.unwrap());
+        }
+
+        if self.end_music.is_none() {
+            self.end_music = Some(load_sound(music_path).await.unwrap());
+        }
+    }
+
+    pub async fn load_disconnected(&mut self) {
+        if self.disconnected_background.is_none() {
+            let background = load_texture("./assets/lost_connection.png").await.unwrap();
+
+            self.disconnected_background = Some(background);
+        }
+    }
+
     //Charge une ressource de partie par appel
-    //Retourne un true quand toutes les ressources sont charges
-    pub async fn charge_next_playing(&mut self) -> bool {
+    pub async fn load_next_playing(&mut self) -> bool {
         if self.human.is_none() {
             self.human = Some(load_texture("./assets/human.png").await.unwrap());
         } else if self.zombie.is_none() {
@@ -164,5 +200,14 @@ impl Assets {
         self.zombie = None;
         self.wall = None;
         self.ground = None;
+    }
+
+    pub fn uncharge_end_scene(&mut self) {
+        if let Some(music) = &self.end_music {
+            stop_sound(music);
+        }
+
+        self.end_music = None;
+        self.end_background = None;
     }
 }

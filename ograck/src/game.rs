@@ -106,6 +106,10 @@ pub struct Game {
     pub scoreboard_round: Option<usize>,
     // moment ou le classement de cette manche a ete recu
     pub scoreboard_received_at: Option<Instant>,
+
+    pub numero_manche: usize,
+    pub etat_manche: u8,
+    pub partie_gagnee: bool,
 }
 
 // Une ligne du classement de fin de manche
@@ -184,6 +188,9 @@ impl Game {
             scoreboard: Vec::new(),
             scoreboard_round: None,
             scoreboard_received_at: None,
+            numero_manche: 1,
+            etat_manche: 0,
+            partie_gagnee: false,
         }
     }
 

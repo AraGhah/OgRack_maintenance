@@ -33,6 +33,32 @@ pub fn update(game: &mut Game, input: &Input) {
 
         loop {
             match client.receive() {
+                Ok(Some(Message::S2CManche {
+                    numero,
+                    etat,
+                    x,
+                    y,
+                    gagnant,
+                })) => {
+                    if numero < game.numero_manche
+                        || (numero == game.numero_manche && etat < game.etat_manche)
+                    {
+                        continue;
+                    }
+                    if numero > game.numero_manche {
+                        game.numero_manche = numero;
+                        game.is_zombie = false;
+                        game.movement_speed = MovementSpeed::Fast;
+                        game.movement_target = None;
+                        game.position = [x as f32, y as f32];
+                        game.initial_position_received = true;
+                        game.last_sent_position = None;
+                        game.last_sent_zombie_state = Some(false);
+                        game.batterie = 100.0;
+                    }
+                    game.etat_manche = etat;
+                    game.partie_gagnee = gagnant;
+                }
                 Ok(Some(Message::S2CPosition { id, x, y })) => {
                     if id == game.my_id {
                         if !game.initial_position_received {
@@ -57,6 +83,7 @@ pub fn update(game: &mut Game, input: &Input) {
                 Ok(Some(Message::S2CZombify)) => {
                     game.movement_speed = MovementSpeed::Slow;
                     game.is_zombie = true;
+                    game.last_sent_zombie_state = None;
                 }
                 Ok(Some(Message::NETServerShutdown)) => {
                     game.set_state(GameState::Disconnected);
@@ -104,6 +131,9 @@ pub fn update(game: &mut Game, input: &Input) {
             if !game.is_zombie {
                 game.batterie =
                     (game.batterie - get_frame_time() * (100.0 / 60.0)).clamp(0.0, 100.0);
+            }
+            if game.etat_manche != 0 {
+                return;
             }
             if game.board.is_none() || !game.initial_position_received {
                 return;
