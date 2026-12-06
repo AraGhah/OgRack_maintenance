@@ -57,10 +57,10 @@ impl MovementSpeed {
     }
 }
 
-// Types de malfonction de la lampe de poche 
+// Types de malfonction de la lampe de poche
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GlitchKind {
-    Coupure, // la lampe s'eteint completement
+    Coupure,     // la lampe s'eteint completement
     Vacillement, // la lumiere baisse et remonte tres vite
 }
 
@@ -123,10 +123,10 @@ pub struct Game {
     // moment ou le classement de cette manche a ete recu
     pub scoreboard_received_at: Option<Instant>,
     // Malfonctions de la lampe de poche
-    pub glitch_cooldown: f32, // secondes avant le prochain glitch
+    pub glitch_cooldown: f32,            // secondes avant le prochain glitch
     pub glitch_kind: Option<GlitchKind>, // glitch en cours ou None
-    pub glitch_remaining: f32, // secondes restantes du glitch en cours
-    pub glitch_duration: f32,  // duree totale du glitch en cours
+    pub glitch_remaining: f32,           // secondes restantes du glitch en cours
+    pub glitch_duration: f32,            // duree totale du glitch en cours
 }
 
 // Une ligne du classement de fin de manche
@@ -237,7 +237,7 @@ impl Game {
     pub fn set_state(&mut self, state: GameState) {
         self.state = state;
     }
-    
+
     /// Vrai quand la lampe du joueur humain eclaire
     /// Faux pour un zombie, quand la batterie est vide ou pendant une coupure D3.
     /// E8 peut s'en servir pour savoir si le faisceau peut figer un zombie.
