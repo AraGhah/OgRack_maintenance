@@ -4,6 +4,7 @@ use macroquad::texture::{Texture2D, load_texture};
 /// Ressources (images et sons)
 pub struct Assets {
     pub intro_music: Option<Sound>,
+    pub game_music: Option<Sound>,
     pub frog_font: Option<Font>,
     pub comic_font: Font,
     pub intro_background: Option<Texture2D>,
@@ -32,6 +33,7 @@ impl Assets {
         let intro_background = load_texture("./assets/runner1.png").await.unwrap();
         Self {
             intro_music: Some(intro_music),
+            game_music: None,
             frog_font: Some(frog_font),
             comic_font,
             intro_background: Some(intro_background),
@@ -84,6 +86,12 @@ impl Assets {
                     .await
                     .unwrap(),
             );
+        } else if self.game_music.is_none() {
+            self.game_music = Some(
+                load_sound("./assets/emmraan-rise-of-the-zombies-253760.ogg")
+                    .await
+                    .unwrap(),
+            );
         }
 
         self.playing_assets_loaded().await
@@ -96,6 +104,7 @@ impl Assets {
             self.ground.is_some(),
             self.human_footsteps_sound.is_some(),
             self.zombie_groaning_sound.is_some(),
+            self.game_music.is_some(),
         ];
         for charged_ressources in ressources {
             if !charged_ressources {
@@ -128,6 +137,14 @@ impl Assets {
         self.intro_music = None;
     }
     pub async fn uncharge_playing(&mut self) {
+        match &self.game_music {
+            Some(music) => {
+                stop_sound(music);
+            }
+            None => {}
+        }
+
+        self.game_music = None;
         match &self.human_footsteps_sound {
             Some(sound) => {
                 stop_sound(sound);
