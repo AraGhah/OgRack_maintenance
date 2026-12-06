@@ -196,6 +196,9 @@ fn run(server: Arc<Server>, shutdown: Receiver<()>) -> io::Result<()> {
     let mut simulation_started = None;
     let mut initial_zombie_selected = false;
     let mut game_started = false;
+
+    let mut previous_initial_zombie: Option<String> = None;
+
     let mut scoring = Scoring::default(); // A6 pointage de la partie
 
     let board = Board::new();
@@ -372,13 +375,19 @@ fn run(server: Arc<Server>, shutdown: Receiver<()>) -> io::Result<()> {
 
         if !initial_zombie_selected
             && simulation_started.is_some_and(|started| started.elapsed() >= INITIAL_ZOMBIE_DELAY)
-            && let Some(id) = choose_initial_zombie(&players, &pending_ids)
+            && let Some(id) = choose_initial_zombie(
+                &players,
+                &pending_ids,
+                previous_initial_zombie.as_ref().map(|name| name.as_str()),
+            )
         {
             server.send_to_one(&id, &Message::S2CZombify)?;
 
             pending_zombifications.insert(id.clone(), Instant::now());
             scoring.record_initial_zombie(&id);
-            pending_ids.insert(id);
+            pending_ids.insert(id.clone());
+
+            previous_initial_zombie = Some(id);
 
             initial_zombie_selected = true;
         }
@@ -428,22 +437,26 @@ fn position_needs_broadcast(
 fn choose_initial_zombie(
     players: &HashMap<String, PlayerState>,
     pending: &HashSet<String>,
+    previous_initial_zombie: Option<&str>,
 ) -> Option<String> {
-    let eligible: Vec<&String> = players
+    let available_player: Vec<&String> = players
         .iter()
-        .filter(|(id, player)| !player.is_zombie && !pending.contains(*id))
+        .filter(|(id, player)| {
+            !player.is_zombie
+                && !pending.contains(*id)
+                && previous_initial_zombie != Some(id.as_str())
+        })
         .map(|(id, _)| id)
         .collect();
 
-    if eligible.is_empty() {
+    if available_player.is_empty() {
         return None;
     }
 
-    let index = rand::random_range(0..eligible.len());
+    let index = rand::random_range(0..available_player.len());
 
-    Some(eligible[index].clone())
+    Some(available_player[index].clone())
 }
-
 /// Trouve les personnages qui partagent la même position qu'un zombie
 /// A6 donne aussi le zombie qui fait la capture, le plus petit id si plusieurs zombies sont la
 fn find_zombification_candidates(

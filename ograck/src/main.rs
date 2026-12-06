@@ -571,5 +571,5 @@ mod tests {
 
         assert_eq!(first, (0, 5));
         assert_eq!(second, (50, 40));
-    }
+    }   
 }
