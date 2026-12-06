@@ -57,6 +57,22 @@ impl MovementSpeed {
     }
 }
 
+// Types de malfonction de la lampe de poche
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GlitchKind {
+    Coupure,     // la lampe s'eteint completement
+    Vacillement, // la lumiere baisse et remonte tres vite
+}
+
+/// Tire le delai avant le prochain glitch D3, plus court quand la batterie est faible
+pub fn tirer_delai_glitch(batterie: f32) -> f32 {
+    if batterie > 30.0 {
+        rand::random_range(10.0..=22.0)
+    } else {
+        rand::random_range(4.0..=10.0)
+    }
+}
+
 /// Toutes les données du jeu
 pub struct Game {
     state: GameState,
@@ -110,6 +126,11 @@ pub struct Game {
     pub numero_manche: usize,
     pub etat_manche: u8,
     pub partie_gagnee: bool,
+    // Malfonctions de la lampe de poche
+    pub glitch_cooldown: f32,            // secondes avant le prochain glitch
+    pub glitch_kind: Option<GlitchKind>, // glitch en cours ou None
+    pub glitch_remaining: f32,           // secondes restantes du glitch en cours
+    pub glitch_duration: f32,            // duree totale du glitch en cours
 }
 
 // Une ligne du classement de fin de manche
@@ -191,6 +212,10 @@ impl Game {
             numero_manche: 1,
             etat_manche: 0,
             partie_gagnee: false,
+            glitch_cooldown: tirer_delai_glitch(100.0), // premier delai avec la batterie pleine
+            glitch_kind: None,
+            glitch_remaining: 0.0,
+            glitch_duration: 0.0,
         }
     }
 
@@ -218,6 +243,13 @@ impl Game {
     /// Change l'état du jeu
     pub fn set_state(&mut self, state: GameState) {
         self.state = state;
+    }
+
+    /// Vrai quand la lampe du joueur humain eclaire
+    /// Faux pour un zombie, quand la batterie est vide ou pendant une coupure D3.
+    /// E8 peut s'en servir pour savoir si le faisceau peut figer un zombie.
+    pub fn est_lampe_active(&self) -> bool {
+        !self.is_zombie && self.batterie > 0.0 && self.glitch_kind != Some(GlitchKind::Coupure)
     }
 }
 

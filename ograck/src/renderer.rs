@@ -2,6 +2,7 @@ use crate::assets::Assets;
 use crate::game::{Game, GameState, HostJoinFocus, SCOREBOARD_DISPLAY_TIME};
 
 use crate::board::Board;
+use crate::game::GlitchKind;
 use macroquad::color::{BLACK, Color, DARKGRAY, LIGHTGRAY, ORANGE, PINK, RED, SKYBLUE, WHITE};
 use macroquad::math::vec2;
 use macroquad::shapes::{draw_circle, draw_rectangle};
@@ -523,13 +524,33 @@ fn calculer_luminosite(game: &Game, board: &Board, x: usize, y: usize) -> f32 {
 
     let luminosite = if game.is_zombie {
         1.0
-    } else if game.batterie > 0.0 && distance <= portee && est_devant && !obstacle {
-        ((portee - distance) / 7.0).clamp(0.0, 1.0)
+    } else if game.est_lampe_active() && distance <= portee && est_devant && !obstacle {
+        // le glitch en cours assombrit ou fait vaciller la lumiere
+        let facteur = calculer_facteur_glitch(
+            game.glitch_kind,
+            game.glitch_remaining,
+            game.glitch_duration,
+        );
+        ((portee - distance) / 7.0).clamp(0.0, 1.0) * facteur
     } else {
         0.0
     };
 
     return luminosite;
+}
+
+/// Multiplicateur de la lumiere selon le glitch en cours
+/// Donne 1.0 sans glitch, 0.0 pendant une coupure et une valeur entre 0.2 et 0.85
+/// qui oscille 12 fois par seconde pendant un vacillement
+fn calculer_facteur_glitch(kind: Option<GlitchKind>, remaining: f32, duration: f32) -> f32 {
+    match kind {
+        None => 1.0,
+        Some(GlitchKind::Coupure) => 0.0,
+        Some(GlitchKind::Vacillement) => {
+            let elapsed = duration - remaining; // temps ecoule depuis le debut du vacillement
+            0.525 + 0.325 * (2.0 * std::f32::consts::PI * 12.0 * elapsed).sin()
+        }
+    }
 }
 
 /// Dessine la scène d'action
@@ -678,7 +699,7 @@ fn draw_playing(game: &Game, assets: &Assets) {
         );
     }
 }
-/// Etiquette a dessiner au-dessus d'un personnage E12
+/// Etiquette a dessiner au-dessus d'un personnage
 struct PlayerLabel {
     id: String,           // vrai identifiant, sert a l'ordre des decalages
     text: String,         // texte affiche, coupe s'il est trop long
@@ -687,7 +708,7 @@ struct PlayerLabel {
     color: Color,
 }
 
-/// Prepare l'etiquette d'un personnage qui vient d'etre dessine E12
+/// Prepare l'etiquette d'un personnage qui vient d'etre dessine
 fn player_label(
     id: &str,
     tile: (usize, usize),

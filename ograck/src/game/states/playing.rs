@@ -1,6 +1,6 @@
 use super::super::{Game, GameState, Input};
 use crate::board::Board;
-use crate::game::{MovementSpeed, build_leaderboard};
+use crate::game::{GlitchKind, MovementSpeed, build_leaderboard, tirer_delai_glitch};
 use crate::message::Message;
 use macroquad::time::get_frame_time;
 use std::time::Instant;
@@ -79,6 +79,11 @@ pub fn update(game: &mut Game, input: &Input) {
                     if id != game.my_id {
                         game.other_player_zombie_states.insert(id, is_zombie);
                     }
+                }
+                //retire le joueur
+                Ok(Some(Message::S2CPlayerLeft { id })) => {
+                    game.other_players.remove(&id);
+                    game.other_player_zombie_states.remove(&id);
                 }
                 Ok(Some(Message::S2CZombify)) => {
                     game.movement_speed = MovementSpeed::Slow;
@@ -189,6 +194,40 @@ pub fn update(game: &mut Game, input: &Input) {
                     Err(error) => eprintln!("Échec d'envoi de la position au serveur: {error}"),
                 }
             }
+        }
+    }
+
+    // les minuteurs des glitches avancent seulement pour un humain en jeu
+    if game.board.is_some() && !game.is_zombie {
+        avancer_glitch(game, get_frame_time());
+    }
+}
+
+/// Fait avancer les minuteurs des glitches de la lampe
+/// Quand le delai est ecoule, un glitch commence avec un type et une duree au hasard.
+/// Quand le glitch se termine, le prochain delai est tire selon la batterie actuelle.
+fn avancer_glitch(game: &mut Game, dt: f32) {
+    if game.glitch_kind.is_some() {
+        game.glitch_remaining -= dt;
+
+        if game.glitch_remaining <= 0.0 {
+            game.glitch_kind = None;
+            game.glitch_cooldown = tirer_delai_glitch(game.batterie);
+        }
+    } else if game.batterie > 0.0 {
+        game.glitch_cooldown -= dt;
+
+        if game.glitch_cooldown <= 0.0 {
+            // pile ou face pour le type, puis une duree dans la plage de D1
+            let (kind, duration) = if rand::random_bool(0.5) {
+                (GlitchKind::Coupure, rand::random_range(0.15..=0.45))
+            } else {
+                (GlitchKind::Vacillement, rand::random_range(0.5..=1.2))
+            };
+
+            game.glitch_kind = Some(kind);
+            game.glitch_duration = duration;
+            game.glitch_remaining = duration;
         }
     }
 }
