@@ -84,6 +84,9 @@ pub fn update(game: &mut Game, input: &Input) {
                 game.lobby_players
                     .insert(id, super::super::LobbyPlayer { is_ready, is_host });
             }
+            Ok(Some(Message::S2CPlayerLeft { id })) => {
+                game.lobby_players.remove(&id);
+            }
             Ok(Some(Message::S2CStartGame)) => {
                 game.set_state(GameState::Playing);
                 return;

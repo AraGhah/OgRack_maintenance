@@ -33,7 +33,7 @@ use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use crate::message::{MAX_UDP_DATAGRAM_SIZE, Message, is_valid_player_id};
+use crate::message::{MAX_UDP_DATAGRAM_SIZE, Message, is_valid_player_id, player_ids_equivalent};
 
 pub const SERVER_PORT: u16 = 50505;
 pub const KEEPALIVE_TIMEOUT: Duration = Duration::from_millis(500);
@@ -160,7 +160,7 @@ fn run(
         loop {
             match commands.try_recv() {
                 Ok(ServerCommand::SendToAllExcept(excluded_client_id, bytes)) => {
-                    prune_expired_clients(&mut clients);
+                    prune_expired_clients(&mut clients, &received_messages)?;
                     for (client_id, client) in &clients {
                         if client_id == &excluded_client_id {
                             continue;
@@ -181,7 +181,8 @@ fn run(
                     }
                 }
                 Ok(ServerCommand::SendToOne(client_id, bytes)) => {
-                    prune_expired_clients(&mut clients);
+                    prune_expired_clients(&mut clients, &received_messages)?;
+
                     //log envoi a un seul client
                     log::debug!(
                         "destinataire {:?} et contenue de message {}",
@@ -275,7 +276,8 @@ fn run(
                             }
                         }
                         Message::NETRegisterID { id } => {
-                            prune_expired_clients(&mut clients);
+                            prune_expired_clients(&mut clients, &received_messages)?;
+
                             //m12
                             if is_full(&clients) {
                                 socket.send_to(&Message::NETServerFull.serialize(), address)?;
@@ -351,7 +353,7 @@ fn run(
             Err(error) => return Err(error),
         }
 
-        prune_expired_clients(&mut clients);
+        prune_expired_clients(&mut clients, &received_messages)?;
     }
 }
 
@@ -369,15 +371,33 @@ fn generate_client_id(clients: &HashMap<String, ClientInfo>) -> Option<String> {
     Some(format!("{:03}", available_ids[index]))
 }
 
-/// Retire les clients inactifs
-fn prune_expired_clients(clients: &mut HashMap<String, ClientInfo>) {
+/// Retire les clients inactifs et informe le monde de leur départ
+fn prune_expired_clients(clients: &mut HashMap<String, ClientInfo>, received_messages: &Sender<Message>, 
+) -> io::Result<()> {
     let now = Instant::now();
-    clients.retain(|_, client| now.duration_since(client.last_seen) < KEEPALIVE_TIMEOUT);
-}
+
+
+    // Récupérer les identifiants des clients inactifs
+    let expired: Vec<String> = clients
+    .iter()
+    .filter(|(_, client)| now.duration_since(client.last_seen) >= KEEPALIVE_TIMEOUT)
+    .map(|(id, _)| id.clone())
+    .collect();
+
+    // Supprimer les clients inactifs et informer le monde
+    for id in expired {
+        clients.remove(&id);
+        received_messages
+            .send(Message::S2CPlayerLeft { id })
+            .map_err(|error| io::Error::new(io::ErrorKind::BrokenPipe, error))?;
+    }
+
+    Ok(())
+}  
 
 /// Vérifie si un identifiant peut être accepté
 fn can_register_client_id(clients: &HashMap<String, ClientInfo>, id: &str) -> bool {
-    is_valid_player_id(id) && !clients.contains_key(id)
+    is_valid_player_id(id) && !clients.keys().any(|existing| player_ids_equivalent(existing, id))
 }
 
 /// Vérifie si la partie a atteint le nombre maximal de joueurs (M12)

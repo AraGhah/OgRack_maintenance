@@ -56,9 +56,15 @@ pub enum Message {
         is_host: bool,
     },
     S2CStartGame,
-    S2CZombify,        // zombification du joueur
+    S2CZombify, // zombification du joueur
+
+    S2CPlayerLeft {
+        id: String,
+    }, // un joueur a quitté la partie
+
     NETServerAlive,    // le serveur est en vie
     NETServerShutdown, // le serveur est en train de s'arrêter
+    
     S2CScoreboard {
         round: usize,
         entries: Vec<(String, u32, u32)>,
@@ -105,6 +111,7 @@ impl Message {
             } => format!("*LOBBY|{}|{}|{}", id, is_ready, is_host).into_bytes(),
             Message::S2CStartGame => "GAME".to_string().into_bytes(),
             Message::S2CZombify => "ZOMB".to_string().into_bytes(),
+            Message::S2CPlayerLeft { id } => format!("*LEFT|{}", id).into_bytes(),
             Message::NETServerAlive => "SERVER_ALIVE".to_string().into_bytes(),
             Message::NETServerShutdown => "SERVER_SHUTDOWN".to_string().into_bytes(),
             Message::S2CScoreboard { round, entries } => {
@@ -203,6 +210,9 @@ impl Message {
             }),
             "GAME" if parts.len() == 1 => Some(Message::S2CStartGame),
             "ZOMB" if parts.len() == 1 => Some(Message::S2CZombify),
+            "*LEFT" if parts.len() == 2 => Some(Message::S2CPlayerLeft {
+                id: parts[1].to_string(),
+            }),
             "SERVER_ALIVE" if parts.len() == 1 => Some(Message::NETServerAlive),
             "SERVER_SHUTDOWN" if parts.len() == 1 => Some(Message::NETServerShutdown),
             "SCOREBOARD" if parts.len() == 3 => Some(Message::S2CScoreboard {
@@ -240,6 +250,9 @@ impl Message {
     }
 }
 
+/// Nombre maximal de caractères et non d'octets d'un identifiant
+pub const MAX_PLAYER_ID_CHARS: usize = 32;
+
 /// Lit les entrees identifiant:points de la manche:total separees par un ;
 fn parse_scoreboard_entries(text: &str) -> Option<Vec<(String, u32, u32)>> {
     if text.is_empty() {
@@ -263,9 +276,21 @@ fn parse_scoreboard_entries(text: &str) -> Option<Vec<(String, u32, u32)>> {
 pub fn is_valid_player_id_character(character: char) -> bool {
     character.is_ascii_alphanumeric()
         || matches!(character, ' ' | '!' | '-' | '.' | '?' | '&' | ',' | '\'')
+        || is_accented_letter(character)
+}
+
+/// Vérifie si un caractère appartient aux lettres latines supplémentaires autorisées
+fn is_accented_letter(character: char) -> bool {
+    matches!(character, 'À'..='Ö' | 'Ø'..='ö' | 'ø'..='ÿ' | 'œ' | 'Œ')
 }
 
 /// Vérifie si un identifiant de joueur est valide
 pub fn is_valid_player_id(id: &str) -> bool {
-    !id.is_empty() && id.len() <= 32 && id.chars().all(is_valid_player_id_character)
+    !id.is_empty() && id.chars().count() <= MAX_PLAYER_ID_CHARS && id.chars().all(is_valid_player_id_character)
+}
+
+
+/// Vérifie si deux identifiants de joueurs sont équivalents sans tenir compte des majuscules et des minuscules
+pub fn player_ids_equivalent(a: &str, b: &str) -> bool {
+    a.to_lowercase() == b.to_lowercase()
 }
