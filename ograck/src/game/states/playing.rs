@@ -70,6 +70,24 @@ pub fn update(game: &mut Game, input: &Input) {
                     }
                     game.scoreboard = build_leaderboard(entries);
                 }
+                Ok(Some(Message::S2CPiles {
+                    piles,
+                    version,
+                    recharges,
+                })) => {
+                    if version >= game.version_piles {
+                        game.piles = piles;
+                        game.version_piles = version;
+
+                        if recharges > game.nombre_recharges {
+                            if !game.is_zombie {
+                                game.batterie = 100.0;
+                            }
+
+                            game.nombre_recharges = recharges;
+                        }
+                    }
+                } // IA
                 Ok(Some(_)) => {}
                 Ok(None) => break,
 
@@ -83,6 +101,10 @@ pub fn update(game: &mut Game, input: &Input) {
         }
 
         if let Some(board) = &game.board {
+            if !game.is_zombie {
+                game.batterie =
+                    (game.batterie - get_frame_time() * (100.0 / 60.0)).clamp(0.0, 100.0);
+            }
             if game.board.is_none() || !game.initial_position_received {
                 return;
             }

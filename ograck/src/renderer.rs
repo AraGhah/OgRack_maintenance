@@ -238,7 +238,6 @@ fn draw_host_join(game: &Game, assets: &Assets) {
     if let Some(error) = &game.connection_error {
         let error_dims = measure_text(error, Some(&assets.comic_font), 18, 1.0);
 
-
         draw_text_with_outline(
             error,
             (screen_width() - error_dims.width) / 2.0,
@@ -454,7 +453,6 @@ fn draw_lobby(game: &Game, assets: &Assets) {
         let all_ready = !game.lobby_players.is_empty()
             && game.lobby_players.values().all(|player| player.is_ready);
 
-
         draw_text_with_outline(
             if all_ready {
                 "SPACE : lancer la partie"
@@ -474,6 +472,7 @@ fn calculer_luminosite(game: &Game, board: &Board, x: usize, y: usize) -> f32 {
     let delta_x = x as f32 - game.position[0].round();
     let delta_y = y as f32 - game.position[1].round();
     let distance = (delta_x * delta_x + delta_y * delta_y).sqrt(); // code du prof
+    let portee = 8.0 * (game.batterie / 100.0);
 
     let direction_x = game.direction.0 as f32;
     let direction_y = game.direction.1 as f32;
@@ -485,7 +484,7 @@ fn calculer_luminosite(game: &Game, board: &Board, x: usize, y: usize) -> f32 {
 
     let mut obstacle = false;
 
-    if !game.is_zombie && est_devant && distance <= 8.0 {
+    if !game.is_zombie && est_devant && distance <= portee {
         // eu recours a l'IA pour cette partie
         let etapes = (distance * 4.0).ceil() as usize;
 
@@ -506,8 +505,8 @@ fn calculer_luminosite(game: &Game, board: &Board, x: usize, y: usize) -> f32 {
 
     let luminosite = if game.is_zombie {
         1.0
-    } else if distance <= 8.0 && est_devant && !obstacle {
-        ((8.0 - distance) / 7.0).clamp(0.0, 1.0)
+    } else if game.batterie > 0.0 && distance <= portee && est_devant && !obstacle {
+        ((portee - distance) / 7.0).clamp(0.0, 1.0)
     } else {
         0.0
     };
@@ -528,7 +527,7 @@ fn draw_playing(game: &Game, assets: &Assets) {
                         Some(false) => ground,
                         None => continue,
                     };
-                let luminosite = calculer_luminosite(game, board, x, y);
+                    let luminosite = calculer_luminosite(game, board, x, y);
 
                     draw_texture_ex(
                         texture,
@@ -551,6 +550,27 @@ fn draw_playing(game: &Game, assets: &Assets) {
                 game.position[1].round() as usize,
             );
 
+            for (x, y) in &game.piles {
+                let luminosite = calculer_luminosite(game, board, *x, *y);
+
+                if luminosite == 0.0 {
+                    continue;
+                }
+
+                let taille = crate::game::TILE_SIZE as f32;
+
+                let position_x = *x as f32 * taille;
+                let position_y = *y as f32 * taille;
+
+                let couleur = Color::new(0.4 * luminosite, luminosite, 0.2 * luminosite, 1.0);
+
+                // Corps de la pile
+                draw_rectangle(position_x + 4.0, position_y + 4.0, 8.0, 10.0, couleur);
+
+                // Partie supérieure de la pile
+                draw_rectangle(position_x + 6.0, position_y + 2.0, 4.0, 2.0, couleur);
+            } // AI
+
             if board.is_empty_tile(player_tile.0, player_tile.1) {
                 let texture = if game.is_zombie { zombie } else { human };
 
@@ -569,16 +589,16 @@ fn draw_playing(game: &Game, assets: &Assets) {
                 );
             }
 
-        for (id, (x, y)) in &game.other_players {
-            if !board.is_empty_tile(*x, *y) {
-                continue;
-            }
+            for (id, (x, y)) in &game.other_players {
+                if !board.is_empty_tile(*x, *y) {
+                    continue;
+                }
 
-            let luminosite = calculer_luminosite(game, board, *x, *y);
+                let luminosite = calculer_luminosite(game, board, *x, *y);
 
-            if luminosite == 0.0 {
-                continue;
-            }
+                if luminosite == 0.0 {
+                    continue;
+                }
                 let texture = if game
                     .other_player_zombie_states
                     .get(id)
@@ -609,6 +629,27 @@ fn draw_playing(game: &Game, assets: &Assets) {
         }
     }
     draw_scoreboard(game, assets); // A6
+
+    if !game.is_zombie {
+        let texte = format!("Batterie : {:.0}%", game.batterie);
+
+        let couleur = if game.batterie > 50.0 {
+            macroquad::color::GREEN
+        } else if game.batterie > 20.0 {
+            ORANGE
+        } else {
+            RED
+        };
+
+        draw_text_with_outline(
+            &texte,
+            20.0,
+            screen_height() - 20.0,
+            &assets.comic_font,
+            20,
+            couleur,
+        );
+    }
 }
 
 /// Dessine le classement de fin de manche en haut de l'ecran pendant 5 secondes
@@ -729,4 +770,3 @@ mod tests {
         assert_eq!(PROMPT_SEGMENTS[1], "ENTER");
     }
 }
-            

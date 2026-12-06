@@ -35,7 +35,7 @@ impl Board {
     }
 
     /// Crée une planche de jeu à partir d'une spécification
-    /// 
+    ///
     /// La spécification est une chaîne de caractères qui indique l'emplacement des obstacles
     pub fn from(obstacles: String) -> Self {
         let mut grid = Self::new();
@@ -63,6 +63,20 @@ impl Board {
     /// Vérifie si un emplacement est libre
     pub fn is_empty_tile(&self, x: usize, y: usize) -> bool {
         self.is_obstacle(x, y) == Some(false)
+    }
+
+    /// Trouve un emplacement libre au hasard
+    pub fn random_empty_tile(&self) -> Option<(usize, usize)> {
+        let available_positions: Vec<usize> = (0..(self.width * self.height))
+            .filter(|number| self.is_empty_tile(number % self.width, number / self.width))
+            .collect();
+        if available_positions.is_empty() {
+            return None;
+        }
+
+        let position = available_positions[rand::random_range(0..available_positions.len())];
+
+        Some((position % self.width, position / self.width))
     }
 
     /// Convertit une planche de jeu en chaîne de caractères
