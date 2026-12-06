@@ -13,7 +13,7 @@ pub enum Message {
     NETRegisterID {
         id: String,
     }, // demande de réservation d'un identifiant choisi
-    NETIDTaken, // identifiant déjà utilisé
+    NETIDTaken, // identifiant déjà utilisé 
 
     // C2S = du client vers le serveur, S2C = du serveur vers le client
     C2SObstacles {
@@ -55,6 +55,11 @@ pub enum Message {
     },
     S2CStartGame,
     S2CZombify, // zombification du joueur
+
+    S2CPlayerLeft {
+        id: String,
+    }, // un joueur a quitté la partie
+
 }
 
 impl Message {
@@ -89,6 +94,7 @@ impl Message {
             } => format!("*LOBBY|{}|{}|{}", id, is_ready, is_host).into_bytes(),
             Message::S2CStartGame => "GAME".to_string().into_bytes(),
             Message::S2CZombify => "ZOMB".to_string().into_bytes(),
+            Message::S2CPlayerLeft { id } => format!("*LEFT|{}", id).into_bytes(),
         }
     }
 
@@ -160,12 +166,15 @@ impl Message {
             }),
             "GAME" if parts.len() == 1 => Some(Message::S2CStartGame),
             "ZOMB" if parts.len() == 1 => Some(Message::S2CZombify),
+            "*LEFT" if parts.len() == 2 => Some(Message::S2CPlayerLeft {
+                id: parts[1].to_string(),
+            }),
             _ => None,
         }
     }
 }
 
-/// Nombre maximal de caractères (et non d'octets) d'un identifiant de joueur
+/// Nombre maximal de caractères et non d'octets d'un identifiant
 pub const MAX_PLAYER_ID_CHARS: usize = 32;
 
 /// Vérifie si un caractère est valide pour un identifiant de joueur

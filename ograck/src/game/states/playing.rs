@@ -56,6 +56,11 @@ pub fn update(game: &mut Game, input: &Input) {
                         game.other_player_zombie_states.insert(id, is_zombie);
                     }
                 }
+                //retire le joueur
+                Ok(Some(Message::S2CPlayerLeft { id })) => {
+                    game.other_players.remove(&id);
+                    game.other_player_zombie_states.remove(&id);
+                }
                 Ok(Some(Message::S2CZombify)) => {
                     game.movement_speed = MovementSpeed::Slow;
                     game.is_zombie = true;

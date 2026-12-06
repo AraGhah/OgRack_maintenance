@@ -146,7 +146,7 @@ fn run(
         loop {
             match commands.try_recv() {
                 Ok(ServerCommand::SendToAllExcept(excluded_client_id, bytes)) => {
-                    prune_expired_clients(&mut clients);
+                    prune_expired_clients(&mut clients, &received_messages)?;
                     for (client_id, client) in &clients {
                         if client_id == &excluded_client_id {
                             continue;
@@ -161,7 +161,7 @@ fn run(
                     }
                 }
                 Ok(ServerCommand::SendToOne(client_id, bytes)) => {
-                    prune_expired_clients(&mut clients);
+                    prune_expired_clients(&mut clients, &received_messages)?;
                     if let Some(client) = clients.get(&client_id)
                         && let Err(error) = socket.send_to(&bytes, client.address)
                     {
@@ -206,7 +206,7 @@ fn run(
                             }
                         }
                         Message::NETRegisterID { id } => {
-                            prune_expired_clients(&mut clients);
+                            prune_expired_clients(&mut clients, &received_messages)?;
 
                             if can_register_client_id(&clients, &id) {
                                 clients.insert(
@@ -274,7 +274,7 @@ fn run(
             Err(error) => return Err(error),
         }
 
-        prune_expired_clients(&mut clients);
+        prune_expired_clients(&mut clients, &received_messages)?;
     }
 }
 
@@ -292,11 +292,29 @@ fn generate_client_id(clients: &HashMap<String, ClientInfo>) -> Option<String> {
     Some(format!("{:03}", available_ids[index]))
 }
 
-/// Retire les clients inactifs
-fn prune_expired_clients(clients: &mut HashMap<String, ClientInfo>) {
+/// Retire les clients inactifs et informe le monde de leur départ
+fn prune_expired_clients(clients: &mut HashMap<String, ClientInfo>, received_messages: &Sender<Message>, 
+) -> io::Result<()> {
     let now = Instant::now();
-    clients.retain(|_, client| now.duration_since(client.last_seen) < KEEPALIVE_TIMEOUT);
-}
+
+
+    // Récupérer les identifiants des clients inactifs
+    let expired: Vec<String> = clients
+    .iter()
+    .filter(|(_, client)| now.duration_since(client.last_seen) >= KEEPALIVE_TIMEOUT)
+    .map(|(id, _)| id.clone())
+    .collect();
+
+    // Supprimer les clients inactifs et informer le monde
+    for id in expired {
+        clients.remove(&id);
+        received_messages
+            .send(Message::S2CPlayerLeft { id })
+            .map_err(|error| io::Error::new(io::ErrorKind::BrokenPipe, error))?;
+    }
+
+    Ok(())
+}  
 
 /// Vérifie si un identifiant peut être accepté
 fn can_register_client_id(clients: &HashMap<String, ClientInfo>, id: &str) -> bool {

@@ -106,7 +106,7 @@ fn run(server: Arc<Server>, shutdown: Receiver<()>) -> io::Result<()> {
                     player.is_zombie = is_zombie;
                     
                     if is_zombie {
-                        pending_zombifications.remove(&id);
+                        pending_zombifications.remove(&id);  //remove les joueurs en attente de zombification
                     }
 
                     if state_changed {
@@ -136,7 +136,7 @@ fn run(server: Arc<Server>, shutdown: Receiver<()>) -> io::Result<()> {
                         Vec::new()
                     };
 
-                    let player = players.entry(id.clone()).or_default();
+                    let player = players.entry(id.clone()).or_default(); // Get or create the player state
                     let state_changed = player.is_ready != is_ready || player.is_host != is_host;
                     
                     player.is_ready = is_ready;
@@ -167,6 +167,13 @@ fn run(server: Arc<Server>, shutdown: Receiver<()>) -> io::Result<()> {
                         server.send_to_one(&id, &update)?;
                     }
                 }
+
+                Message::S2CPlayerLeft { id } => {
+                    if remove_player(&mut players, &mut pending_zombifications, &id) {
+                        server.send_to_all_except(&id, &Message::S2CPlayerLeft { id: id.clone() })?;
+                    }
+                }
+                
                 Message::C2SStartGame { id } => {
                     if can_start_game(&id, &players) {
                         if !game_started {
@@ -244,6 +251,16 @@ fn run(server: Arc<Server>, shutdown: Receiver<()>) -> io::Result<()> {
 
         thread::sleep(WORLD_TICK);
     }
+}
+
+/// Retire un joueur de la simulation
+fn remove_player(
+    players: &mut HashMap<String, PlayerState>,
+    pending_zombifications: &mut HashMap<String, Instant>,
+    id: &str,
+) -> bool {
+    pending_zombifications.remove(id);
+    players.remove(id).is_some()
 }
 
 /// Détermine si la partie peut être lancée
