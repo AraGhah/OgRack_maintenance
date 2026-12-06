@@ -119,6 +119,18 @@ pub fn update(game: &mut Game, input: &Input) {
                 }
 
                 game.movement_target = adjacent_empty_tile(board, game.position, direction);
+
+                if game.movement_target.is_none() && direction.0 != 0 && direction.1 != 0 {
+                    // est ce que le joueur se déplace en diagonale et y a un mur ?
+                    game.movement_target =
+                        adjacent_empty_tile(board, game.position, (direction.0, 0)); // deplacement horizontal
+
+                    if game.movement_target.is_none() {
+                        // y a un mur horizontal ?
+                        game.movement_target =
+                            adjacent_empty_tile(board, game.position, (0, direction.1)); // deplacement vertical
+                    }
+                }
             }
 
             if let Some(target) = game.movement_target {

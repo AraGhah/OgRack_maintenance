@@ -365,6 +365,7 @@ fn draw_lobby(game: &Game, assets: &Assets) {
     };
 
     let address_label_dims = measure_text(address_label, Some(&assets.comic_font), 15, 1.0);
+    let ip_dims = measure_text("255.255.255.255", Some(&assets.comic_font), 25, 1.0);
 
     draw_text_with_outline(
         address_label,
@@ -374,6 +375,30 @@ fn draw_lobby(game: &Game, assets: &Assets) {
         15,
         WHITE,
     );
+
+    if !game.is_host && game.client.is_none() {
+        draw_rounded_filled_rectangle(
+            80.0 - 10.0,
+            screen_height() / 6.0 - 25.0,
+            ip_dims.width + 30.0,
+            35.0,
+            8.0,
+            ORANGE,
+        );
+
+        let text_dims = measure_text(&game.input_ip, Some(&assets.comic_font), 25, 1.0);
+        let alpha = (get_time() * 4.0).sin() as f32 * 0.5 + 0.5;
+        let fade_color = Color::new(1.0, 1.0, 1.0, alpha);
+
+        draw_text_with_outline(
+            "|",
+            80.0 + text_dims.width + 3.0,
+            screen_height() / 6.0,
+            &assets.comic_font,
+            25,
+            fade_color,
+        ); // Copie du code du prof pour faire un curseur clignotant (appuyer sur entrer)
+    }
 
     draw_text_with_outline(
         if game.is_host {
