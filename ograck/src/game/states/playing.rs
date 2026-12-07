@@ -1,10 +1,11 @@
-use super::super::{Game, Input};
+use super::super::{Game, GameState, Input};
 use crate::board::Board;
-use crate::game::MovementSpeed;
+use crate::game::{GlitchKind, MovementSpeed, build_leaderboard, tirer_delai_glitch};
 use crate::message::Message;
 use macroquad::time::{get_frame_time, get_time};
 
 const OBSTACLES_RETRY_SECONDS: f64 = 0.5;
+use std::time::Instant;
 
 /// Gère les interactions de la scène d'action
 pub fn update(game: &mut Game, input: &Input) {
@@ -39,23 +40,46 @@ pub fn update(game: &mut Game, input: &Input) {
 
         loop {
             match client.receive() {
+                Ok(Some(Message::S2CManche {
+                    numero,
+                    etat,
+                    x,
+                    y,
+                    gagnant,
+                })) => {
+                    if numero < game.numero_manche
+                        || (numero == game.numero_manche && etat < game.etat_manche)
+                    {
+                        continue;
+                    }
+                    if numero > game.numero_manche {
+                        game.numero_manche = numero;
+                        game.is_zombie = false;
+                        game.movement_speed = MovementSpeed::Fast;
+                        game.movement_target = None;
+                        game.position = [x as f32, y as f32];
+                        game.initial_position_received = true;
+                        game.last_sent_position = None;
+                        game.last_sent_zombie_state = Some(false);
+                        game.batterie = 100.0;
+                    }
+                    game.etat_manche = etat;
+                    game.partie_gagnee = gagnant;
+                }
+                Ok(Some(Message::S2CPosition { id, x, y })) => {
+                    if id == game.my_id {
+                        if !game.initial_position_received {
+                            game.position = [x as f32, y as f32];
+                            game.initial_position_received = true;
+                        }
+                    } else {
+                        game.other_players.insert(id, (x, y));
+                    }
+                }
+
                 Ok(Some(Message::S2CObstacles { obstacles })) => {
                     if game.board.is_none() {
                         game.board = Some(Board::from(obstacles));
-                        if let Some((x, y)) = game.board.as_ref().and_then(Board::random_empty_tile)
-                        {
-                            game.position = [x as f32, y as f32];
-                        }
-                    }
-                }
-                Ok(Some(Message::S2CPosition { id, x, y })) => {
-                    if id != game.my_id
-                        && game
-                            .board
-                            .as_ref()
-                            .is_some_and(|board| board.is_empty_tile(x, y))
-                    {
-                        game.other_players.insert(id, (x, y));
                     }
                 }
                 Ok(Some(Message::S2CZombieState { id, is_zombie })) => {
@@ -63,22 +87,69 @@ pub fn update(game: &mut Game, input: &Input) {
                         game.other_player_zombie_states.insert(id, is_zombie);
                     }
                 }
+                //retire le joueur
+                Ok(Some(Message::S2CPlayerLeft { id })) => {
+                    game.other_players.remove(&id);
+                    game.other_player_zombie_states.remove(&id);
+                }
                 Ok(Some(Message::S2CZombify)) => {
                     game.movement_speed = MovementSpeed::Slow;
                     game.is_zombie = true;
-                    // C3 : le serveur redemande tant qu'il n'a pas reçu notre état, on le renvoie
                     game.last_sent_zombie_state = None;
                 }
+                Ok(Some(Message::NETServerShutdown)) => {
+                    game.set_state(GameState::Disconnected);
+                    return;
+                }
+                Ok(Some(Message::S2CScoreboard { round, entries })) => {
+                    // les 5 secondes demarrent seulement pour le classement d'une nouvelle manche
+                    if game.scoreboard_round != Some(round) {
+                        game.scoreboard_round = Some(round);
+                        game.scoreboard_received_at = Some(Instant::now());
+                    }
+                    game.scoreboard = build_leaderboard(entries);
+                }
+                Ok(Some(Message::S2CPiles {
+                    piles,
+                    version,
+                    recharges,
+                })) => {
+                    if version >= game.version_piles {
+                        game.piles = piles;
+                        game.version_piles = version;
+
+                        if recharges > game.nombre_recharges {
+                            if !game.is_zombie {
+                                game.batterie = 100.0;
+                            }
+
+                            game.nombre_recharges = recharges;
+                        }
+                    }
+                } // IA
                 Ok(Some(_)) => {}
                 Ok(None) => break,
+
                 Err(error) => {
-                    eprintln!("Échec de réception des messages en provenance du serveur: {error}");
-                    break;
+                    eprintln!("Échec de réception des messages en provenance du serveur : {error}");
+
+                    game.set_state(GameState::Disconnected);
+                    return;
                 }
             }
         }
 
         if let Some(board) = &game.board {
+            if !game.is_zombie {
+                game.batterie =
+                    (game.batterie - get_frame_time() * (100.0 / 60.0)).clamp(0.0, 100.0);
+            }
+            if game.etat_manche != 0 {
+                return;
+            }
+            if game.board.is_none() || !game.initial_position_received {
+                return;
+            }
             if game.movement_target.is_none() {
                 let direction = (
                     axis_direction(input.right, input.left),
@@ -90,6 +161,18 @@ pub fn update(game: &mut Game, input: &Input) {
                 }
 
                 game.movement_target = adjacent_empty_tile(board, game.position, direction);
+
+                if game.movement_target.is_none() && direction.0 != 0 && direction.1 != 0 {
+                    // est ce que le joueur se déplace en diagonale et y a un mur ?
+                    game.movement_target =
+                        adjacent_empty_tile(board, game.position, (direction.0, 0)); // deplacement horizontal
+
+                    if game.movement_target.is_none() {
+                        // y a un mur horizontal ?
+                        game.movement_target =
+                            adjacent_empty_tile(board, game.position, (0, direction.1)); // deplacement vertical
+                    }
+                }
             }
 
             if let Some(target) = game.movement_target {
@@ -118,6 +201,40 @@ pub fn update(game: &mut Game, input: &Input) {
                     Err(error) => eprintln!("Échec d'envoi de la position au serveur: {error}"),
                 }
             }
+        }
+    }
+
+    // les minuteurs des glitches avancent seulement pour un humain en jeu
+    if game.board.is_some() && !game.is_zombie {
+        avancer_glitch(game, get_frame_time());
+    }
+}
+
+/// Fait avancer les minuteurs des glitches de la lampe
+/// Quand le delai est ecoule, un glitch commence avec un type et une duree au hasard.
+/// Quand le glitch se termine, le prochain delai est tire selon la batterie actuelle.
+fn avancer_glitch(game: &mut Game, dt: f32) {
+    if game.glitch_kind.is_some() {
+        game.glitch_remaining -= dt;
+
+        if game.glitch_remaining <= 0.0 {
+            game.glitch_kind = None;
+            game.glitch_cooldown = tirer_delai_glitch(game.batterie);
+        }
+    } else if game.batterie > 0.0 {
+        game.glitch_cooldown -= dt;
+
+        if game.glitch_cooldown <= 0.0 {
+            // pile ou face pour le type, puis une duree dans la plage de D1
+            let (kind, duration) = if rand::random_bool(0.5) {
+                (GlitchKind::Coupure, rand::random_range(0.15..=0.45))
+            } else {
+                (GlitchKind::Vacillement, rand::random_range(0.5..=1.2))
+            };
+
+            game.glitch_kind = Some(kind);
+            game.glitch_duration = duration;
+            game.glitch_remaining = duration;
         }
     }
 }

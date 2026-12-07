@@ -15,6 +15,7 @@ pub enum Message {
     }, // demande de réservation d'un identifiant choisi
     NETIDTaken, // identifiant déjà utilisé
     NETServerFull, // partie complète (M12)
+    NETGameAlreadyStarted, // partie deja commencee (C11)
 
     // C2S = du client vers le serveur, S2C = du serveur vers le client
     C2SObstacles {
@@ -56,18 +57,54 @@ pub enum Message {
     },
     S2CStartGame,
     S2CZombify, // zombification du joueur
+
+    S2CPlayerLeft {
+        id: String,
+    }, // un joueur a quitté la partie
+
+    NETServerAlive,    // le serveur est en vie
+    NETServerShutdown, // le serveur est en train de s'arrêter
+    
+    S2CScoreboard {
+        round: usize,
+        entries: Vec<(String, u32, u32)>,
+    }, // classement de fin de manche en mettant l'identifiant, points de la manche et le total
+
+    S2CPiles {
+        piles: Vec<(usize, usize)>,
+        version: usize,
+        recharges: usize,
+    }, //IA
+
+    //bloc de sc2manche genere par IA
+    S2CManche {
+        numero: usize,
+        etat: u8,
+        x: usize,
+        y: usize,
+        gagnant: bool,
+    },
 }
 
 impl Message {
     // Sérialisation ultra-simple en texte pour éviter les dépendances lourdes (Serde)
     pub fn serialize(&self) -> Vec<u8> {
         match self {
+            //Message de s2cManche genere par IA
+            Message::S2CManche {
+                numero,
+                etat,
+                x,
+                y,
+                gagnant,
+            } => format!("MANCHE|{}|{}|{}|{}|{}", numero, etat, x, y, gagnant).into_bytes(), // ligne genere par IA
             Message::NETGetID => "GID".to_string().into_bytes(),
             Message::NETKeepAlive { id } => format!("KEEP|{}", id).into_bytes(),
             Message::NETReturnID { id } => format!("RID|{}", id).into_bytes(),
             Message::NETRegisterID { id } => format!("REG|{}", id).into_bytes(),
             Message::NETIDTaken => "TAKEN".to_string().into_bytes(),
             Message::NETServerFull => "FULL".to_string().into_bytes(),
+            Message::NETGameAlreadyStarted => "GAME_STARTED".to_string().into_bytes(),
             Message::C2SObstacles { id } => format!("GOBS|{}", id).into_bytes(),
             Message::C2SPosition { id, x, y } => format!("1POS|{}|{}|{}", id, x, y).into_bytes(),
             Message::C2SZombieState { id, is_zombie } => {
@@ -91,6 +128,32 @@ impl Message {
             } => format!("*LOBBY|{}|{}|{}", id, is_ready, is_host).into_bytes(),
             Message::S2CStartGame => "GAME".to_string().into_bytes(),
             Message::S2CZombify => "ZOMB".to_string().into_bytes(),
+            Message::S2CPlayerLeft { id } => format!("*LEFT|{}", id).into_bytes(),
+            Message::NETServerAlive => "SERVER_ALIVE".to_string().into_bytes(),
+            Message::NETServerShutdown => "SERVER_SHUTDOWN".to_string().into_bytes(),
+            Message::S2CScoreboard { round, entries } => {
+                let entries = entries
+                    .iter()
+                    .map(|(id, round_points, total_points)| {
+                        format!("{}:{}:{}", id, round_points, total_points)
+                    })
+                    .collect::<Vec<_>>()
+                    .join(";");
+                format!("SCOREBOARD|{}|{}", round, entries).into_bytes()
+            }
+            Message::S2CPiles {
+                piles,
+                version,
+                recharges,
+            } => {
+                let positions = piles
+                    .iter()
+                    .map(|(x, y)| format!("{}:{}", x, y))
+                    .collect::<Vec<_>>()
+                    .join(";");
+
+                format!("PILES|{}|{}|{}", version, recharges, positions).into_bytes()
+            } // IA
         }
     }
 
@@ -104,6 +167,27 @@ impl Message {
         }
 
         match parts[0] {
+            //bloc de manche generee par IA
+            "MANCHE" if parts.len() == 6 => {
+                let numero = parts[1].parse().ok()?;
+                let etat: u8 = parts[2].parse().ok()?;
+                let x = parts[3].parse().ok()?;
+                let y = parts[4].parse().ok()?;
+                let gagnant = parts[5].parse().ok()?;
+
+                if etat > 2 {
+                    return None;
+                }
+
+                Some(Message::S2CManche {
+                    numero,
+                    etat,
+                    x,
+                    y,
+                    gagnant,
+                })
+            } //IA se termine ici
+
             "GID" if parts.len() == 1 => Some(Message::NETGetID),
             "KEEP" if parts.len() == 2 => {
                 let id = parts[1].to_string();
@@ -118,6 +202,7 @@ impl Message {
             }),
             "TAKEN" if parts.len() == 1 => Some(Message::NETIDTaken),
             "FULL" if parts.len() == 1 => Some(Message::NETServerFull),
+            "GAME_STARTED" if parts.len() == 1 => Some(Message::NETGameAlreadyStarted),
             "1POS" if parts.len() == 4 => {
                 let id = parts[1].to_string();
                 let x = parts[2].parse().ok()?;
@@ -163,18 +248,87 @@ impl Message {
             }),
             "GAME" if parts.len() == 1 => Some(Message::S2CStartGame),
             "ZOMB" if parts.len() == 1 => Some(Message::S2CZombify),
+            "*LEFT" if parts.len() == 2 => Some(Message::S2CPlayerLeft {
+                id: parts[1].to_string(),
+            }),
+            "SERVER_ALIVE" if parts.len() == 1 => Some(Message::NETServerAlive),
+            "SERVER_SHUTDOWN" if parts.len() == 1 => Some(Message::NETServerShutdown),
+            "SCOREBOARD" if parts.len() == 3 => Some(Message::S2CScoreboard {
+                round: parts[1].parse().ok()?,
+                entries: parse_scoreboard_entries(parts[2])?,
+            }),
+            "PILES" if parts.len() == 4 => {
+                let version = parts[1].parse().ok()?;
+                let recharges = parts[2].parse().ok()?;
+                let mut piles = Vec::new();
+
+                if !parts[3].is_empty() {
+                    for position in parts[3].split(';') {
+                        let coordonnees: Vec<&str> = position.split(':').collect();
+
+                        if coordonnees.len() != 2 {
+                            return None;
+                        }
+
+                        let x = coordonnees[0].parse().ok()?;
+                        let y = coordonnees[1].parse().ok()?;
+
+                        piles.push((x, y));
+                    }
+                }
+
+                Some(Message::S2CPiles {
+                    piles,
+                    version,
+                    recharges,
+                })
+            } // IA
             _ => None,
         }
     }
 }
 
+/// Nombre maximal de caractères et non d'octets d'un identifiant
+pub const MAX_PLAYER_ID_CHARS: usize = 32;
+
+/// Lit les entrees identifiant:points de la manche:total separees par un ;
+fn parse_scoreboard_entries(text: &str) -> Option<Vec<(String, u32, u32)>> {
+    if text.is_empty() {
+        return Some(Vec::new());
+    }
+
+    text.split(';')
+        .map(|entry| {
+            let mut fields = entry.split(':');
+            let id = fields.next()?.to_string();
+            let round_points = fields.next()?.parse().ok()?;
+            let total_points = fields.next()?.parse().ok()?;
+            fields
+                .next()
+                .is_none()
+                .then_some((id, round_points, total_points))
+        })
+        .collect()
+}
 /// Vérifie si un caractère est valide pour un identifiant de joueur
 pub fn is_valid_player_id_character(character: char) -> bool {
     character.is_ascii_alphanumeric()
         || matches!(character, ' ' | '!' | '-' | '.' | '?' | '&' | ',' | '\'')
+        || is_accented_letter(character)
+}
+
+/// Vérifie si un caractère appartient aux lettres latines supplémentaires autorisées
+fn is_accented_letter(character: char) -> bool {
+    matches!(character, 'À'..='Ö' | 'Ø'..='ö' | 'ø'..='ÿ' | 'œ' | 'Œ')
 }
 
 /// Vérifie si un identifiant de joueur est valide
 pub fn is_valid_player_id(id: &str) -> bool {
-    !id.is_empty() && id.len() <= 32 && id.chars().all(is_valid_player_id_character)
+    !id.is_empty() && id.chars().count() <= MAX_PLAYER_ID_CHARS && id.chars().all(is_valid_player_id_character)
+}
+
+
+/// Vérifie si deux identifiants de joueurs sont équivalents sans tenir compte des majuscules et des minuscules
+pub fn player_ids_equivalent(a: &str, b: &str) -> bool {
+    a.to_lowercase() == b.to_lowercase()
 }
