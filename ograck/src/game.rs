@@ -113,6 +113,8 @@ pub struct Game {
     pub version_piles: usize,
     pub nombre_recharges: usize,
     //IA
+    pub antidote: Option<(usize, usize)>,
+    pub version_antidote: usize,
 
     // vrai des que le premier nom au hasard a ete donne, pour ne le faire qu'une fois (pour A5)
     pub initial_random_name_done: bool,
@@ -219,6 +221,8 @@ impl Game {
             glitch_kind: None,
             glitch_remaining: 0.0,
             glitch_duration: 0.0,
+            antidote: None,
+            version_antidote: 0,
         }
     }
 

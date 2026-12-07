@@ -632,6 +632,19 @@ fn draw_playing(game: &Game, assets: &Assets) {
                 }
             }
 
+            if let Some((x, y)) = game.antidote {
+                let luminosite = calculer_luminosite(game, board, x, y);
+
+                if luminosite > 0.0 {
+                    draw_circle(
+                        x as f32 * crate::game::TILE_SIZE as f32 + 8.0,
+                        y as f32 * crate::game::TILE_SIZE as f32 + 8.0,
+                        6.0,
+                        Color::new(luminosite, 0.0, luminosite, 1.0),
+                    );
+                }
+            }
+
             let player_tile = (
                 game.position[0].round() as usize,
                 game.position[1].round() as usize,

@@ -127,6 +127,13 @@ pub fn update(game: &mut Game, input: &Input) {
                         }
                     }
                 } // IA
+
+                Ok(Some(Message::S2CAntidote { position, version })) => {
+                    if version >= game.version_antidote {
+                        game.antidote = position;
+                        game.version_antidote = version;
+                    }
+                }
                 Ok(Some(_)) => {}
                 Ok(None) => break,
 

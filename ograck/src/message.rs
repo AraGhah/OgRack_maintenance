@@ -64,7 +64,7 @@ pub enum Message {
 
     NETServerAlive,    // le serveur est en vie
     NETServerShutdown, // le serveur est en train de s'arrêter
-    
+
     S2CScoreboard {
         round: usize,
         entries: Vec<(String, u32, u32)>,
@@ -83,6 +83,11 @@ pub enum Message {
         x: usize,
         y: usize,
         gagnant: bool,
+    },
+
+    S2CAntidote {
+        position: Option<(usize, usize)>,
+        version: usize,
     },
 }
 
@@ -154,6 +159,11 @@ impl Message {
 
                 format!("PILES|{}|{}|{}", version, recharges, positions).into_bytes()
             } // IA
+
+            Message::S2CAntidote { position, version } => match position {
+                Some((x, y)) => format!("ANTIDOTE|{}|{}|{}", version, x, y).into_bytes(),
+                None => format!("ANTIDOTE|{}", version).into_bytes(),
+            },
         }
     }
 
@@ -283,6 +293,25 @@ impl Message {
                     recharges,
                 })
             } // IA
+
+            "ANTIDOTE" if parts.len() == 4 => {
+                let version = parts[1].parse().ok()?;
+                let x = parts[2].parse().ok()?;
+                let y = parts[3].parse().ok()?;
+
+                Some(Message::S2CAntidote {
+                    position: Some((x, y)),
+                    version,
+                })
+            }
+            "ANTIDOTE" if parts.len() == 2 => {
+                let version = parts[1].parse().ok()?;
+
+                Some(Message::S2CAntidote {
+                    position: None,
+                    version,
+                })
+            }
             _ => None,
         }
     }
@@ -324,9 +353,10 @@ fn is_accented_letter(character: char) -> bool {
 
 /// Vérifie si un identifiant de joueur est valide
 pub fn is_valid_player_id(id: &str) -> bool {
-    !id.is_empty() && id.chars().count() <= MAX_PLAYER_ID_CHARS && id.chars().all(is_valid_player_id_character)
+    !id.is_empty()
+        && id.chars().count() <= MAX_PLAYER_ID_CHARS
+        && id.chars().all(is_valid_player_id_character)
 }
-
 
 /// Vérifie si deux identifiants de joueurs sont équivalents sans tenir compte des majuscules et des minuscules
 pub fn player_ids_equivalent(a: &str, b: &str) -> bool {
