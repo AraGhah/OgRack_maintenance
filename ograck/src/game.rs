@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use crate::board::Board;
 use crate::client::Client;
@@ -12,6 +13,7 @@ pub mod states;
 pub const WINDOW_WIDTH: usize = 1104;
 pub const WINDOW_HEIGHT: usize = 736;
 pub const TILE_SIZE: usize = 16;
+pub const SCOREBOARD_DISPLAY_TIME: Duration = Duration::from_secs(5); // durée d'affichage du classement (A6)
 
 /// Les différents états du jeu
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -20,6 +22,7 @@ pub enum GameState {
     HostJoin,
     Lobby,
     Playing,
+    Disconnected,
 }
 
 /// Champ qui a le focus dans la scène héberger/rejoindre
@@ -51,6 +54,22 @@ impl MovementSpeed {
             Self::Slow => 6.0,
             Self::Fast => 10.0,
         }
+    }
+}
+
+// Types de malfonction de la lampe de poche
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GlitchKind {
+    Coupure,     // la lampe s'eteint completement
+    Vacillement, // la lumiere baisse et remonte tres vite
+}
+
+/// Tire le delai avant le prochain glitch D3, plus court quand la batterie est faible
+pub fn tirer_delai_glitch(batterie: f32) -> f32 {
+    if batterie > 30.0 {
+        rand::random_range(10.0..=22.0)
+    } else {
+        rand::random_range(4.0..=10.0)
     }
 }
 
@@ -86,6 +105,63 @@ pub struct Game {
     pub obstacles_requested: bool,
 
     pub direction: (i32, i32),
+    pub batterie: f32,
+    ///
+    pub piles: Vec<(usize, usize)>,
+    pub version_piles: usize,
+    pub nombre_recharges: usize,
+    //IA
+
+    // vrai des que le premier nom au hasard a ete donne, pour ne le faire qu'une fois (pour A5)
+    pub initial_random_name_done: bool,
+    pub initial_position_received: bool,
+
+    // classement de la derniere fin de manche, trie avec les rangs
+    pub scoreboard: Vec<LeaderboardEntry>,
+    // manche du classement affiche, pour ne pas relancer les 5 secondes à chaque renvoi
+    pub scoreboard_round: Option<usize>,
+    // moment ou le classement de cette manche a ete recu
+    pub scoreboard_received_at: Option<Instant>,
+
+    pub numero_manche: usize,
+    pub etat_manche: u8,
+    pub partie_gagnee: bool,
+    // Malfonctions de la lampe de poche
+    pub glitch_cooldown: f32,            // secondes avant le prochain glitch
+    pub glitch_kind: Option<GlitchKind>, // glitch en cours ou None
+    pub glitch_remaining: f32,           // secondes restantes du glitch en cours
+    pub glitch_duration: f32,            // duree totale du glitch en cours
+}
+
+// Une ligne du classement de fin de manche
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LeaderboardEntry {
+    pub rank: usize,
+    pub id: String,
+    pub round_points: u32,
+    pub total_points: u32,
+}
+
+// Trie le classement par total decroissant, puis par identifiant, et donne le meme rang aux egalites
+// Recoit la liste par valeur pour la trier sur place, sans copier les identifiants
+pub fn build_leaderboard(mut entries: Vec<(String, u32, u32)>) -> Vec<LeaderboardEntry> {
+    entries.sort_by(|a, b| b.2.cmp(&a.2).then_with(|| a.0.cmp(&b.0)));
+
+    let mut leaderboard: Vec<LeaderboardEntry> = Vec::with_capacity(entries.len());
+    for (index, (id, round_points, total_points)) in entries.into_iter().enumerate() {
+        // meme total que la ligne precedente = meme rang
+        let rank = match leaderboard.last() {
+            Some(previous) if previous.total_points == total_points => previous.rank,
+            _ => index + 1,
+        };
+        leaderboard.push(LeaderboardEntry {
+            rank,
+            id,
+            round_points,
+            total_points,
+        });
+    }
+    leaderboard
 }
 
 /// État d'un joueur dans la salle d'attente
@@ -124,6 +200,22 @@ impl Game {
             board: None,
             obstacles_requested: false,
             direction: (0, 0),
+            batterie: 100.0,
+            piles: Vec::new(),
+            version_piles: 0,
+            nombre_recharges: 0,
+            initial_random_name_done: false,
+            initial_position_received: false,
+            scoreboard: Vec::new(),
+            scoreboard_round: None,
+            scoreboard_received_at: None,
+            numero_manche: 1,
+            etat_manche: 0,
+            partie_gagnee: false,
+            glitch_cooldown: tirer_delai_glitch(100.0), // premier delai avec la batterie pleine
+            glitch_kind: None,
+            glitch_remaining: 0.0,
+            glitch_duration: 0.0,
         }
     }
 
@@ -134,6 +226,7 @@ impl Game {
             GameState::HostJoin => states::host_join::update(self, input),
             GameState::Lobby => states::lobby::update(self, input),
             GameState::Playing => states::playing::update(self, input),
+            GameState::Disconnected => {}
         }
     }
 
@@ -151,6 +244,13 @@ impl Game {
     pub fn set_state(&mut self, state: GameState) {
         self.state = state;
     }
+
+    /// Vrai quand la lampe du joueur humain eclaire
+    /// Faux pour un zombie, quand la batterie est vide ou pendant une coupure D3.
+    /// E8 peut s'en servir pour savoir si le faisceau peut figer un zombie.
+    pub fn est_lampe_active(&self) -> bool {
+        !self.is_zombie && self.batterie > 0.0 && self.glitch_kind != Some(GlitchKind::Coupure)
+    }
 }
 
 /// Entrées présentement détectées
@@ -164,7 +264,48 @@ pub struct Input {
     pub down: bool,
     pub ready: bool,
     pub backspace: bool,
+    // Pour la tache C5, devient vrai aux images ou la touche retour maintenu doit effacer un caractere
+    pub backspace_repeat: bool,
     pub tab: bool,
     pub character: Option<char>,
     pub escape: bool,
+    // Vrai pour toujours des que la manette a ete utilisee une fois (A4 qui signale pour A5)
+    pub gamepad_used: bool,
+    // Vrai a l'image ou le bouton Y de la manette demande un autre nom (pour A5)
+    pub random_name: bool,
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Alice et Bob e egalite partagent le rang 1, Chloe passe au rang 3
+    #[test]
+    fn a6_classement_avec_egalite() {
+        let entries = vec![
+            ("Alice".to_string(), 300, 750),
+            ("Bob".to_string(), 450, 750),
+            ("Chloé".to_string(), 200, 520),
+        ];
+        let expected = vec![
+            LeaderboardEntry {
+                rank: 1,
+                id: "Alice".to_string(),
+                round_points: 300,
+                total_points: 750,
+            },
+            LeaderboardEntry {
+                rank: 1,
+                id: "Bob".to_string(),
+                round_points: 450,
+                total_points: 750,
+            },
+            LeaderboardEntry {
+                rank: 3,
+                id: "Chloé".to_string(),
+                round_points: 200,
+                total_points: 520,
+            },
+        ];
+        assert_eq!(build_leaderboard(entries), expected);
+    }
 }
