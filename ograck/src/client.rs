@@ -1,9 +1,3 @@
-use crate::message::{MAX_UDP_DATAGRAM_SIZE, Message, is_valid_player_id};
-use crate::server::SERVER_PORT;
-use std::net::{SocketAddr, UdpSocket};
-use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
-use std::thread::{self, JoinHandle};
-use std::time::{Duration, Instant};
 /// Client UDP simple
 ///
 /// Il maintient un identifiant unique qui lui est attribué par le serveur lors de la
@@ -28,10 +22,18 @@ use std::time::{Duration, Instant};
 ///    │               │-----------------│               │
 ///    └───────────────┘                 └───────────────┘
 ///
+use crate::message::{MAX_UDP_DATAGRAM_SIZE, Message, is_valid_player_id};
+use crate::server::SERVER_PORT;
 use std::io;
+use std::net::{SocketAddr, UdpSocket};
+use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
 
 const CLIENT_TICK: Duration = Duration::from_millis(100);
 const CLIENT_ID_TIMEOUT: Duration = Duration::from_secs(5);
+const KEEP_ALIVE_INTERVAL: Duration = Duration::from_millis(100);
+const SERVER_TIMEOUT: Duration = Duration::from_secs(5);
 
 enum ClientCommand {
     Send(Vec<u8>),
@@ -120,6 +122,21 @@ impl Client {
                         Some(Message::NETIDTaken)
                     ) {
                         return Err("Identifiant indisponible".to_string());
+                    }
+                    if matches!(
+                        Message::deserialize(&buffer[..amount]),
+                        Some(Message::NETServerFull)
+                    ) {
+                        return Err(
+                            "La partie est complète : il ne reste plus de places disponibles."
+                                .to_string(),
+                        );
+                    }
+                    if matches!(
+                        Message::deserialize(&buffer[..amount]),
+                        Some(Message::NETGameAlreadyStarted)
+                    ) {
+                        return Err("La partie a déjà commencé.".to_string());
                     }
                 }
                 Ok(_) => {}
@@ -224,6 +241,8 @@ fn run(
     received_messages: Sender<Message>,
 ) -> io::Result<()> {
     let mut buffer = [0u8; MAX_UDP_DATAGRAM_SIZE];
+    let mut last_keepalive_sent = Instant::now();
+    let mut last_received_response = Instant::now();
 
     loop {
         loop {
@@ -235,33 +254,64 @@ fn run(
                 Err(TryRecvError::Empty) => break,
             }
         }
+        if last_keepalive_sent.elapsed() >= KEEP_ALIVE_INTERVAL {
+            let keep_alive = Message::NETKeepAlive {
+                id: client_id.clone(),
+            };
 
+            socket.send_to(&keep_alive.serialize(), server_address)?;
+            last_keepalive_sent = Instant::now();
+        }
+
+        // Détecter une absence prolongée de réponse du serveur.
+        if last_received_response.elapsed() >= SERVER_TIMEOUT {
+            if received_messages.send(Message::NETServerShutdown).is_err() {
+                eprintln!("Impossible d'envoyer le message au jeu");
+            }
+
+            return Ok(());
+        }
         match socket.recv_from(&mut buffer) {
-            Ok((amount, _)) => {
-                //3eme log recevoir les paquets
+            Ok((amount, address)) if address == server_address => {
                 log::debug!(
-                    "Le worker recoit un paquet {:?}",
+                    "Le worker reçoit un paquet {:?}",
                     String::from_utf8_lossy(&buffer[..amount])
                 );
 
-                if let Some(message) = Message::deserialize(&buffer[..amount])
-                    && received_messages.send(message).is_err()
-                {
-                    return Ok(());
+                if let Some(message) = Message::deserialize(&buffer[..amount]) {
+                    match message {
+                        Message::NETServerAlive => {
+                            last_received_response = Instant::now();
+                        }
+
+                        Message::NETServerShutdown => {
+                            if received_messages.send(Message::NETServerShutdown).is_err() {
+                                eprintln!("Impossible d'envoyer le message au jeu");
+                            }
+
+                            return Ok(());
+                        }
+
+                        other_message => {
+                            if received_messages.send(other_message).is_err() {
+                                return Ok(());
+                            }
+                        }
+                    }
                 }
             }
+
+            // Ignorer les paquets provenant d'une autre adresse.
+            Ok(_) => {}
+
             Err(error)
                 if matches!(
                     error.kind(),
-                    io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
-                ) =>
-            {
-                let keep_alive = Message::NETKeepAlive {
-                    id: client_id.clone(),
-                };
-                socket.send_to(&keep_alive.serialize(), server_address)?;
-            }
-            Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+                    io::ErrorKind::WouldBlock
+                        | io::ErrorKind::TimedOut
+                        | io::ErrorKind::Interrupted
+                ) => {}
+
             Err(error) => return Err(error),
         }
     }
