@@ -19,6 +19,7 @@ pub struct Assets {
     pub disconnected_background: Option<Texture2D>,
     pub end_background: Option<Texture2D>,
     pub end_music: Option<Sound>,
+    pub team_logo: Option<Texture2D>,
 }
 
 impl Assets {
@@ -51,6 +52,7 @@ impl Assets {
             disconnected_background: None,
             end_background: None,
             end_music: None,
+            team_logo: Some(team_logo),
         }
     }
 

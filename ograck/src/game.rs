@@ -15,6 +15,7 @@ pub const WINDOW_HEIGHT: usize = 736;
 pub const TILE_SIZE: usize = 16;
 pub const SCOREBOARD_DISPLAY_TIME: Duration = Duration::from_secs(5); // durée d'affichage du classement (A6)
 
+pub const PRESENTATION_SECONDS: f32 = 3.0; // A9 : durée de l'écran de présentation
 /// Les différents états du jeu
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum GameState {
