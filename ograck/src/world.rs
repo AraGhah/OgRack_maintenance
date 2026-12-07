@@ -25,6 +25,8 @@ const INITIAL_ZOMBIE_DELAY: Duration = Duration::from_secs(10);
 const ZOMBIFY_RETRY_INTERVAL: Duration = Duration::from_millis(500);
 const DELAI_APPARITION_PILE: Duration = Duration::from_secs(10);
 const DELAI_ENVOI_PILES: Duration = Duration::from_millis(500);
+const DELAI_APPARITION_ANTIDOTE: Duration = Duration::from_secs(90);
+const DUREE_ANTIDOTE: Duration = Duration::from_secs(10);
 
 // bareme des points
 const POINTS_PER_SURVIVAL_SECOND: u32 = 10;
@@ -216,6 +218,11 @@ fn run(server: Arc<Server>, shutdown: Receiver<()>) -> io::Result<()> {
     let mut derniere_apparition_pile = Instant::now();
     let mut version_piles = 0;
     let mut dernier_envoi_piles = Instant::now();
+    let mut antidote: Option<(usize, usize)> = None;
+    let mut derniere_apparition_antidote = Instant::now();
+    let mut version_antidote = 0;
+    let mut dernier_envoi_antidote = Instant::now();
+
     loop {
         match shutdown.try_recv() {
             Ok(()) | Err(TryRecvError::Disconnected) => return Ok(()),
@@ -368,6 +375,7 @@ fn run(server: Arc<Server>, shutdown: Receiver<()>) -> io::Result<()> {
                         scoring.start_round(Instant::now());
                         server.set_game_started(Some(players.keys().cloned().collect()))?;
                         game_started = true;
+                        derniere_apparition_antidote = Instant::now();
                         derniere_apparition_pile = Instant::now();
                     }
 
@@ -607,6 +615,42 @@ fn run(server: Arc<Server>, shutdown: Receiver<()>) -> io::Result<()> {
 
                 dernier_envoi_piles = Instant::now();
             } // modification AI
+        }
+
+        if game_started {
+            if antidote.is_some() {
+                if derniere_apparition_antidote.elapsed() >= DUREE_ANTIDOTE {
+                    antidote = None;
+                    version_antidote += 1;
+                }
+            } else {
+                if derniere_apparition_antidote.elapsed() >= DELAI_APPARITION_ANTIDOTE {
+                    if let Some(position) = board.random_empty_tile() {
+                        let case_occupee = players
+                            .values()
+                            .any(|player| player.position == Some(position));
+
+                        if !piles.contains(&position) && !case_occupee {
+                            antidote = Some(position);
+                            version_antidote += 1;
+                            derniere_apparition_antidote = Instant::now();
+                        }
+                    }
+                }
+            }
+        }
+
+        if game_started {
+            if dernier_envoi_antidote.elapsed() >= Duration::from_millis(500) {
+                let message = Message::S2CAntidote {
+                    position: antidote,
+                    version: version_antidote,
+                };
+
+                send_to_all(&server, &players, &message)?;
+
+                dernier_envoi_antidote = Instant::now();
+            }
         }
 
         thread::sleep(WORLD_TICK);
