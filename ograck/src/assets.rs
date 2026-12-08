@@ -52,7 +52,7 @@ impl Assets {
             end_background: None,
             end_music: None,
             radar_beep: None,
-team_logo: None,
+            team_logo: None,
         }
     }
 
