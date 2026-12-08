@@ -117,21 +117,6 @@ async fn main() {
                 break;
             }
 
-            if game.get_state() == game::GameState::Playing && !game_music_playing {
-                if let Some(music) = &assets.game_music {
-                    play_sound(
-                        music,
-                        PlaySoundParams {
-                            looped: true,
-                            volume: 1.0,
-                        },
-                    );
-                    game_music_playing = true;
-                }
-            } else if game.get_state() != game::GameState::Playing {
-                game_music_playing = false;
-            }
-
             renderer::draw(&game, &assets);
             next_frame().await;
             continue;
@@ -195,6 +180,20 @@ async fn main() {
             if !assets.playing_assets_loaded().await {
                 assets.load_playing_next().await;
             }
+        }
+        if game.get_state() == game::GameState::Playing && !game_music_playing {
+            if let Some(music) = &assets.game_music {
+                play_sound(
+                    music,
+                    PlaySoundParams {
+                        looped: true,
+                        volume: 1.0,
+                    },
+                );
+                game_music_playing = true;
+            }
+        } else if game.get_state() != game::GameState::Playing {
+            game_music_playing = false;
         }
 
         if current_state == GameState::Playing && game.etat_manche == 2 && !end_scene_started {
