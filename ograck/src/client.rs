@@ -29,6 +29,7 @@ use std::net::{SocketAddr, UdpSocket};
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
+use regex::Regex;
 
 const CLIENT_TICK: Duration = Duration::from_millis(100);
 const CLIENT_ID_TIMEOUT: Duration = Duration::from_secs(5);
@@ -328,4 +329,10 @@ pub fn get_local_ip() -> Option<String> {
     socket.connect("8.8.8.8:80").ok()?;
 
     Some(socket.local_addr().ok()?.ip().to_string())
+}
+
+/// Vérifie si l'adresse IP saisie respecte le format IPv4 (M1)
+pub fn is_valid_ip_address(ip: &str) -> bool {
+    let regex = Regex::new(r"^((25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])$").unwrap();
+    regex.is_match(ip)
 }

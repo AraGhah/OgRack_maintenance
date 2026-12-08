@@ -371,14 +371,30 @@ fn draw_lobby(game: &Game, assets: &Assets) {
     );
 
     if !game.is_host && game.client.is_none() {
+        // M1 : cadre rouge si l'adresse IP est invalide
+        let color_champ = if game.ip_error.is_some() { RED } else { ORANGE };
+
         draw_rounded_filled_rectangle(
             80.0 - 10.0,
             screen_height() / 6.0 - 25.0,
             ip_dims.width + 30.0,
             35.0,
             8.0,
-            ORANGE,
+            color_champ,
         );
+
+        // M1 : message d'erreur sous le champ de l'adresse IP
+        if let Some(error) = &game.ip_error {
+            draw_text_with_outline(
+                error,
+                80.0,
+                screen_height() / 6.0 + 30.0,
+                &assets.comic_font,
+                15,
+                RED,
+            );
+        }
+
 
         let text_dims = measure_text(&game.input_ip, Some(&assets.comic_font), 25, 1.0);
         let alpha = (get_time() * 4.0).sin() as f32 * 0.5 + 0.5;
