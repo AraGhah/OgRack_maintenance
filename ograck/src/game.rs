@@ -15,6 +15,9 @@ pub const WINDOW_HEIGHT: usize = 736;
 pub const TILE_SIZE: usize = 16;
 pub const SCOREBOARD_DISPLAY_TIME: Duration = Duration::from_secs(5); // durée d'affichage du classement (A6)
 
+pub const DUREE_BALAYAGE_RADAR: f64 = 1.0;
+pub const DUREE_MARQUEUR_RADAR: f64 = 2.0;
+
 /// Les différents états du jeu
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum GameState {
@@ -111,6 +114,22 @@ pub struct Game {
     pub version_piles: usize,
     pub nombre_recharges: usize,
     //IA
+
+    //IA
+    pub radar_position: Option<(usize, usize)>,
+
+    // Version de la position de l'objet reçue du serveur.
+    pub radar_version: usize,
+
+    // Dernier balayage déjà reçu.
+    pub radar_dernier_scan: usize,
+
+    // Moment où le balayage a commencé sur ce client.
+    pub radar_debut: Option<Instant>,
+
+    // Position enregistrée de chaque zombie et indication que son bip a joué.
+    pub radar_zombies: Vec<((usize, usize), bool)>,
+    //Se termine ici
 
     // vrai des que le premier nom au hasard a ete donne, pour ne le faire qu'une fois (pour A5)
     pub initial_random_name_done: bool,
@@ -216,6 +235,11 @@ impl Game {
             glitch_kind: None,
             glitch_remaining: 0.0,
             glitch_duration: 0.0,
+            radar_position: None,
+            radar_version: 0,
+            radar_dernier_scan: 0,
+            radar_debut: None,
+            radar_zombies: Vec::new(),
         }
     }
 

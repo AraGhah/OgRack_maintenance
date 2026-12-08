@@ -301,7 +301,6 @@ fn run(
                 }
             }
 
-            // Ignorer les paquets provenant d'une autre adresse.
             Ok(_) => {}
 
             Err(error)
@@ -310,6 +309,7 @@ fn run(
                     io::ErrorKind::WouldBlock
                         | io::ErrorKind::TimedOut
                         | io::ErrorKind::Interrupted
+                        | io::ErrorKind::ConnectionReset
                 ) => {}
 
             Err(error) => return Err(error),

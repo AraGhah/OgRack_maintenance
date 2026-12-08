@@ -12,13 +12,13 @@ pub struct Assets {
     pub lobby_background: Option<Texture2D>,
     pub human: Option<Texture2D>,
     pub zombie: Option<Texture2D>,
-    pub wall: Option<Texture2D>,
-    pub ground: Option<Texture2D>,
+    pub tiles: Option<Texture2D>,
     pub human_footsteps_sound: Option<Sound>,
     pub zombie_groaning_sound: Option<Sound>,
     pub disconnected_background: Option<Texture2D>,
     pub end_background: Option<Texture2D>,
     pub end_music: Option<Sound>,
+    pub radar_beep: Option<Sound>,
 }
 
 impl Assets {
@@ -44,13 +44,13 @@ impl Assets {
             lobby_background: None,
             human: None,
             zombie: None,
-            wall: None,
-            ground: None,
+            tiles: None,
             human_footsteps_sound: None,
             zombie_groaning_sound: None,
             disconnected_background: None,
             end_background: None,
             end_music: None,
+            radar_beep: None,
         }
     }
 
@@ -101,15 +101,13 @@ impl Assets {
     }
 
     //Charge une ressource de partie par appel
-    pub async fn load_next_playing(&mut self) -> bool {
+    pub async fn load_playing_next(&mut self) -> bool {
         if self.human.is_none() {
             self.human = Some(load_texture("./assets/human.png").await.unwrap());
         } else if self.zombie.is_none() {
             self.zombie = Some(load_texture("./assets/zombie.png").await.unwrap());
-        } else if self.wall.is_none() {
-            self.wall = Some(load_texture("./assets/wall.png").await.unwrap());
-        } else if self.ground.is_none() {
-            self.ground = Some(load_texture("./assets/ground.png").await.unwrap());
+        } else if self.tiles.is_none() {
+            self.tiles = Some(load_texture("./assets/tiles_v2.png").await.unwrap());
         } else if self.human_footsteps_sound.is_none() {
             self.human_footsteps_sound = Some(
                 load_sound("./assets/human_footsteps_sound_effect.wav")
@@ -128,6 +126,8 @@ impl Assets {
                     .await
                     .unwrap(),
             );
+        } else if self.radar_beep.is_none() {
+            self.radar_beep = Some(load_sound("./assets/radar_beep.wav").await.unwrap());
         }
 
         self.playing_assets_loaded().await
@@ -136,11 +136,11 @@ impl Assets {
         let ressources = [
             self.human.is_some(),
             self.zombie.is_some(),
-            self.wall.is_some(),
-            self.ground.is_some(),
+            self.tiles.is_some(),
             self.human_footsteps_sound.is_some(),
             self.zombie_groaning_sound.is_some(),
             self.game_music.is_some(),
+            self.radar_beep.is_some(),
         ];
         for charged_ressources in ressources {
             if !charged_ressources {
@@ -194,12 +194,20 @@ impl Assets {
             None => {}
         }
 
+        match &self.radar_beep {
+            Some(sound) => {
+                stop_sound(sound);
+            }
+            None => {}
+        }
+
+        self.radar_beep = None;
+
         self.human_footsteps_sound = None;
         self.zombie_groaning_sound = None;
         self.human = None;
         self.zombie = None;
-        self.wall = None;
-        self.ground = None;
+        self.tiles = None;
     }
 
     pub fn uncharge_end_scene(&mut self) {

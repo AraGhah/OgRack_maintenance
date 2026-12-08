@@ -46,6 +46,8 @@ pub fn update(game: &mut Game, input: &Input) {
                         continue;
                     }
                     if numero > game.numero_manche {
+                        game.radar_debut = None;
+                        game.radar_zombies.clear();
                         game.numero_manche = numero;
                         game.is_zombie = false;
                         game.movement_speed = MovementSpeed::Fast;
@@ -72,7 +74,12 @@ pub fn update(game: &mut Game, input: &Input) {
 
                 Ok(Some(Message::S2CObstacles { obstacles })) => {
                     if game.board.is_none() {
-                        game.board = Some(Board::from(obstacles));
+                        game.board = Board::from(obstacles);
+
+                        if game.board.is_none() {
+                            eprintln!("Le plateau reçu est invalide.");
+                            game.obstacles_requested = false;
+                        }
                     }
                 }
                 Ok(Some(Message::S2CZombieState { id, is_zombie })) => {
@@ -85,7 +92,37 @@ pub fn update(game: &mut Game, input: &Input) {
                     game.other_players.remove(&id);
                     game.other_player_zombie_states.remove(&id);
                 }
+
+                Ok(Some(Message::S2CRadar {
+                    position,
+                    version,
+                    scan_id,
+                    manche,
+                    zombies,
+                })) => {
+                    if version >= game.radar_version {
+                        game.radar_position = position;
+                        game.radar_version = version;
+                    }
+                    if scan_id > game.radar_dernier_scan && manche == game.numero_manche {
+                        println!(
+                            "Radar : {} zombie(s) détecté(s), positions : {:?}",
+                            zombies.len(),
+                            zombies
+                        );
+                        game.radar_dernier_scan = scan_id;
+
+                        if !game.is_zombie && game.etat_manche == 0 {
+                            game.radar_debut = Some(Instant::now());
+
+                            game.radar_zombies =
+                                zombies.iter().map(|&position| (position, false)).collect();
+                        }
+                    }
+                }
                 Ok(Some(Message::S2CZombify)) => {
+                    game.radar_debut = None;
+                    game.radar_zombies.clear();
                     game.movement_speed = MovementSpeed::Slow;
                     game.is_zombie = true;
                     game.last_sent_zombie_state = None;

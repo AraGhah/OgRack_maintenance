@@ -3,8 +3,9 @@ use crate::game::{Game, GameState, HostJoinFocus, SCOREBOARD_DISPLAY_TIME};
 
 use crate::board::Board;
 use crate::game::GlitchKind;
+use crate::game::{DUREE_BALAYAGE_RADAR, DUREE_MARQUEUR_RADAR, TILE_SIZE};
 use macroquad::color::{BLACK, Color, DARKGRAY, LIGHTGRAY, ORANGE, PINK, RED, SKYBLUE, WHITE};
-use macroquad::math::vec2;
+use macroquad::math::{Rect, vec2};
 use macroquad::shapes::{draw_circle, draw_rectangle};
 use macroquad::text::{TextParams, draw_text_ex, measure_text};
 use macroquad::texture::{DrawTextureParams, draw_texture_ex};
@@ -73,7 +74,7 @@ pub fn draw(game: &Game, assets: &Assets) {
     }
 }
 
-///Dessine la scene de connection perdue 
+///Dessine la scene de connection perdue
 fn draw_disconnected(assets: &Assets) {
     if let Some(background) = &assets.disconnected_background {
         draw_cover_background(background);
@@ -555,31 +556,28 @@ fn calculer_facteur_glitch(kind: Option<GlitchKind>, remaining: f32, duration: f
 
 /// Dessine la scène d'action
 fn draw_playing(game: &Game, assets: &Assets) {
-    if let (Some(wall), Some(ground), Some(human), Some(zombie)) =
-        (&assets.wall, &assets.ground, &assets.human, &assets.zombie)
+    if let (Some(tiles), Some(human), Some(zombie)) = (&assets.tiles, &assets.human, &assets.zombie)
     {
         if let Some(board) = &game.board {
             for y in 0..board.height {
                 for x in 0..board.width {
-                    let texture = match board.is_obstacle(x, y) {
-                        Some(true) => wall,
-                        Some(false) => ground,
+                    let code = match board.tuile(x, y) {
+                        Some(code) => code,
                         None => continue,
                     };
                     let luminosite = calculer_luminosite(game, board, x, y);
 
                     draw_texture_ex(
-                        texture,
-                        x as f32 * crate::game::TILE_SIZE as f32,
-                        y as f32 * crate::game::TILE_SIZE as f32,
+                        tiles,
+                        x as f32 * TILE_SIZE as f32,
+                        y as f32 * TILE_SIZE as f32,
                         Color::new(luminosite, luminosite, luminosite, 1.0),
+                        //IA
                         DrawTextureParams {
-                            dest_size: Some(vec2(
-                                crate::game::TILE_SIZE as f32,
-                                crate::game::TILE_SIZE as f32,
-                            )),
+                            source: Some(Rect::new(code as f32 * 16.0, 0.0, 16.0, 16.0)),
+                            dest_size: Some(vec2(TILE_SIZE as f32, TILE_SIZE as f32)),
                             ..Default::default()
-                        },
+                        }, // se termine ici
                     );
                 }
             }
@@ -612,6 +610,22 @@ fn draw_playing(game: &Game, assets: &Assets) {
                 draw_rectangle(position_x + 6.0, position_y + 2.0, 4.0, 2.0, couleur);
             } // AI
 
+            //Bloc genere par IA
+            // Objet radar sur le plateau.
+            if let Some((x, y)) = game.radar_position {
+                let luminosite = calculer_luminosite(game, board, x, y);
+
+                if luminosite > 0.0 {
+                    let taille = TILE_SIZE as f32;
+
+                    let centre_x = x as f32 * taille + taille / 2.0;
+                    let centre_y = y as f32 * taille + taille / 2.0;
+
+                    let couleur = Color::new(0.0, 0.8 * luminosite, luminosite, 1.0);
+
+                    draw_circle(centre_x, centre_y, 5.0, couleur);
+                }
+            } //ce termine ici 
             if board.is_empty_tile(player_tile.0, player_tile.1) {
                 let texture = if game.is_zombie { zombie } else { human };
 
@@ -672,6 +686,7 @@ fn draw_playing(game: &Game, assets: &Assets) {
                 labels.push(player_label(id, (*x, *y), is_zombie, luminosite, assets));
             }
             draw_player_labels(&labels, assets); // E12 apres tous les personnages
+            dessiner_balayage_radar(game);
         } else {
             return;
         }
@@ -699,6 +714,42 @@ fn draw_playing(game: &Game, assets: &Assets) {
         );
     }
 }
+
+//IA
+fn dessiner_balayage_radar(game: &Game) {
+    let debut = match game.radar_debut {
+        Some(debut) => debut,
+        None => return,
+    };
+    if game.is_zombie || game.etat_manche != 0 {
+        return;
+    }
+    let temps_ecoule = debut.elapsed().as_secs_f64();
+    if temps_ecoule < DUREE_BALAYAGE_RADAR {
+        let progression = temps_ecoule / DUREE_BALAYAGE_RADAR;
+        let position_x = progression as f32 * screen_width();
+
+        draw_rectangle(position_x, 0.0, 3.0, screen_height(), SKYBLUE);
+    }
+    let largeur_plateau = crate::game::WINDOW_WIDTH as f64;
+
+    let taille = TILE_SIZE as f64;
+
+    for ((x, y), _) in &game.radar_zombies {
+        // Moment où la barre atteint le centre de la case.
+        let centre_x = (*x as f64 + 0.5) * taille;
+        let moment_detection = (centre_x / largeur_plateau) * DUREE_BALAYAGE_RADAR;
+
+        if temps_ecoule >= moment_detection
+            && temps_ecoule < moment_detection + DUREE_MARQUEUR_RADAR
+        {
+            let centre_y = (*y as f64 + 0.5) * taille;
+
+            draw_circle(centre_x as f32, centre_y as f32, 6.0, RED);
+        }
+    }
+} //se termine ici
+
 /// Etiquette a dessiner au-dessus d'un personnage
 struct PlayerLabel {
     id: String,           // vrai identifiant, sert a l'ordre des decalages

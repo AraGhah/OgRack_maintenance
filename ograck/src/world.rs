@@ -25,6 +25,7 @@ const INITIAL_ZOMBIE_DELAY: Duration = Duration::from_secs(10);
 const ZOMBIFY_RETRY_INTERVAL: Duration = Duration::from_millis(500);
 const DELAI_APPARITION_PILE: Duration = Duration::from_secs(10);
 const DELAI_ENVOI_PILES: Duration = Duration::from_millis(500);
+const DELAI_APPARITION_RADAR: Duration = Duration::from_secs(10);
 
 // bareme des points
 const POINTS_PER_SURVIVAL_SECOND: u32 = 10;
@@ -46,6 +47,9 @@ struct PlayerState {
     is_ready: bool,
     is_host: bool,
     nombre_recharges: usize,
+    radar_scan_id: usize,
+    radar_scan_manche: usize,
+    radar_zombies: Vec<(usize, usize)>,
 }
 
 /// Donnees de la manche en cours, videes au debut de chaque manche
@@ -216,6 +220,11 @@ fn run(server: Arc<Server>, shutdown: Receiver<()>) -> io::Result<()> {
     let mut derniere_apparition_pile = Instant::now();
     let mut version_piles = 0;
     let mut dernier_envoi_piles = Instant::now();
+
+    let mut radar_position: Option<(usize, usize)> = None;
+    let mut radar_version: usize = 0;
+    let mut derniere_apparition_radar = Instant::now();
+
     loop {
         match shutdown.try_recv() {
             Ok(()) | Err(TryRecvError::Disconnected) => return Ok(()),
@@ -245,6 +254,32 @@ fn run(server: Arc<Server>, shutdown: Receiver<()>) -> io::Result<()> {
                             }
 
                             if position_needs_broadcast(previous_position, (x, y)) {
+                                let peut_ramasser_radar = game_started
+                                    && !player.is_zombie
+                                    && !pending_zombifications.contains_key(&id)
+                                    && radar_position == Some((x, y));
+
+                                if peut_ramasser_radar {
+                                    // Retirer le radar du plateau.
+                                    radar_position = None;
+                                    radar_version += 1;
+
+                                    // Prendre une copie des positions au moment du ramassage.
+                                    let positions_zombies: Vec<(usize, usize)> = players
+                                        .iter()
+                                        .filter(|(joueur_id, joueur)| {
+                                            joueur.is_zombie
+                                                || pending_zombifications.contains_key(*joueur_id)
+                                        })
+                                        .filter_map(|(_, joueur)| joueur.position)
+                                        .collect();
+
+                                    if let Some(joueur) = players.get_mut(&id) {
+                                        joueur.radar_scan_id += 1;
+                                        joueur.radar_scan_manche = numero_manche;
+                                        joueur.radar_zombies = positions_zombies;
+                                    }
+                                }
                                 let update = Message::S2CPosition {
                                     id: id.clone(),
                                     x,
@@ -593,6 +628,27 @@ fn run(server: Arc<Server>, shutdown: Receiver<()>) -> io::Result<()> {
                 }
             }
 
+            if radar_position.is_none()
+                && derniere_apparition_radar.elapsed() >= DELAI_APPARITION_RADAR
+            {
+                if let Some(position) = board.random_empty_tile() {
+                    let mut position_occupee = false;
+
+                    for joueur in players.values() {
+                        if joueur.position == Some(position) {
+                            position_occupee = true;
+                            break;
+                        }
+                    }
+
+                    if !position_occupee && !piles.contains(&position) {
+                        radar_position = Some(position);
+                        radar_version += 1;
+                        derniere_apparition_radar = Instant::now();
+                    }
+                }
+            }
+
             if dernier_envoi_piles.elapsed() >= DELAI_ENVOI_PILES {
                 for (id, player) in &players {
                     server.send_to_one(
@@ -601,6 +657,16 @@ fn run(server: Arc<Server>, shutdown: Receiver<()>) -> io::Result<()> {
                             piles: piles.clone(),
                             version: version_piles,
                             recharges: player.nombre_recharges,
+                        },
+                    )?;
+                    server.send_to_one(
+                        id,
+                        &Message::S2CRadar {
+                            position: radar_position,
+                            version: radar_version,
+                            scan_id: player.radar_scan_id,
+                            manche: player.radar_scan_manche,
+                            zombies: player.radar_zombies.clone(),
                         },
                     )?;
                 }

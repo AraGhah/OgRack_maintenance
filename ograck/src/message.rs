@@ -64,7 +64,7 @@ pub enum Message {
 
     NETServerAlive,    // le serveur est en vie
     NETServerShutdown, // le serveur est en train de s'arrêter
-    
+
     S2CScoreboard {
         round: usize,
         entries: Vec<(String, u32, u32)>,
@@ -84,6 +84,14 @@ pub enum Message {
         y: usize,
         gagnant: bool,
     },
+
+    S2CRadar {
+        position: Option<(usize, usize)>,
+        version: usize,
+        scan_id: usize,
+        manche: usize,
+        zombies: Vec<(usize, usize)>,
+    },
 }
 
 impl Message {
@@ -98,6 +106,30 @@ impl Message {
                 y,
                 gagnant,
             } => format!("MANCHE|{}|{}|{}|{}|{}", numero, etat, x, y, gagnant).into_bytes(), // ligne genere par IA
+            Message::S2CRadar {
+                position,
+                version,
+                scan_id,
+                manche,
+                zombies,
+            } => {
+                let position_texte = match position {
+                    Some((x, y)) => format!("{}:{}", x, y),
+                    None => String::new(),
+                };
+
+                let zombies_texte = zombies
+                    .iter()
+                    .map(|(x, y)| format!("{}:{}", x, y))
+                    .collect::<Vec<_>>()
+                    .join(";");
+
+                format!(
+                    "RADAR|{}|{}|{}|{}|{}",
+                    version, position_texte, scan_id, manche, zombies_texte
+                )
+                .into_bytes()
+            }
             Message::NETGetID => "GID".to_string().into_bytes(),
             Message::NETKeepAlive { id } => format!("KEEP|{}", id).into_bytes(),
             Message::NETReturnID { id } => format!("RID|{}", id).into_bytes(),
@@ -187,6 +219,35 @@ impl Message {
                     gagnant,
                 })
             } //IA se termine ici
+
+            "RADAR" if parts.len() == 6 => {
+                let version = parts[1].parse().ok()?;
+
+                let position = if parts[2].is_empty() {
+                    None
+                } else {
+                    Some(lire_position_radar(parts[2])?)
+                };
+
+                let scan_id = parts[3].parse().ok()?;
+                let manche = parts[4].parse().ok()?;
+
+                let mut zombies = Vec::new();
+
+                if !parts[5].is_empty() {
+                    for position in parts[5].split(';') {
+                        zombies.push(lire_position_radar(position)?);
+                    }
+                }
+
+                Some(Message::S2CRadar {
+                    position,
+                    version,
+                    scan_id,
+                    manche,
+                    zombies,
+                })
+            }
 
             "GID" if parts.len() == 1 => Some(Message::NETGetID),
             "KEEP" if parts.len() == 2 => {
@@ -288,6 +349,17 @@ impl Message {
     }
 }
 
+fn lire_position_radar(texte: &str) -> Option<(usize, usize)> {
+    let coordonnees: Vec<&str> = texte.split(":").collect();
+    if coordonnees.len() != 2 {
+        return None;
+    }
+    let x = coordonnees[0].parse().ok()?;
+    let y = coordonnees[1].parse().ok()?;
+
+    Some((x, y))
+}
+
 /// Nombre maximal de caractères et non d'octets d'un identifiant
 pub const MAX_PLAYER_ID_CHARS: usize = 32;
 
@@ -324,9 +396,10 @@ fn is_accented_letter(character: char) -> bool {
 
 /// Vérifie si un identifiant de joueur est valide
 pub fn is_valid_player_id(id: &str) -> bool {
-    !id.is_empty() && id.chars().count() <= MAX_PLAYER_ID_CHARS && id.chars().all(is_valid_player_id_character)
+    !id.is_empty()
+        && id.chars().count() <= MAX_PLAYER_ID_CHARS
+        && id.chars().all(is_valid_player_id_character)
 }
-
 
 /// Vérifie si deux identifiants de joueurs sont équivalents sans tenir compte des majuscules et des minuscules
 pub fn player_ids_equivalent(a: &str, b: &str) -> bool {

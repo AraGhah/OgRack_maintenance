@@ -5,58 +5,119 @@ const BOARD_HEIGHT: usize = crate::game::WINDOW_HEIGHT / crate::game::TILE_SIZE;
 pub struct Board {
     pub width: usize,
     pub height: usize,
-    pub obstacles: [bool; BOARD_WIDTH * BOARD_HEIGHT],
+    pub tuiles: [u8; BOARD_WIDTH * BOARD_HEIGHT],
 }
 
 impl Board {
     /// Génère une nouvelle planche de jeu
     pub fn new() -> Self {
-        let mut obstacles = [false; BOARD_WIDTH * BOARD_HEIGHT];
+        // Commencer avec des pavés : code 5.
+        let mut tuiles = [5; BOARD_WIDTH * BOARD_HEIGHT];
 
-        let quart_x = BOARD_WIDTH / 4;
-        let center_y = BOARD_HEIGHT / 2;
-
-        for x in quart_x..(BOARD_WIDTH - quart_x) {
-            obstacles[center_y * BOARD_WIDTH + x] = true;
+        // Choisir un type de sol pour chaque case.
+        for tuile in &mut tuiles {
+            *tuile = rand::random_range(5..=7);
         }
 
-        let quart_y = BOARD_HEIGHT / 4;
-        let center_x = BOARD_WIDTH / 2;
+        // Garantir la présence des trois types de sol.
+        tuiles[0] = 5;
+        tuiles[1] = 6;
+        tuiles[2] = 7;
 
-        for y in quart_y..center_y {
-            obstacles[y * BOARD_WIDTH + center_x] = true;
+        let mut numero_bloc = 0;
+
+        for y in (1..BOARD_HEIGHT).step_by(4) {
+            for x in (1..BOARD_WIDTH).step_by(4) {
+                if numero_bloc < 5 || rand::random_bool(0.50) {
+                    let code = if numero_bloc < 5 {
+                        // Les cinq premiers groupes utilisent les codes 0 à 4.
+                        numero_bloc as u8
+                    } else {
+                        // Choisir un obstacle parmi les cinq.
+                        rand::random_range(0..=4)
+                    };
+
+                    let largeur = rand::random_range(1..=2);
+                    let hauteur = rand::random_range(1..=2);
+
+                    for vertical_offset in 0..hauteur {
+                        for horizontal_offset in 0..largeur {
+                            if x + horizontal_offset < BOARD_WIDTH
+                                && y + vertical_offset < BOARD_HEIGHT
+                            {
+                                let index =
+                                    (y + vertical_offset) * BOARD_WIDTH + x + horizontal_offset;
+
+                                tuiles[index] = code;
+                            }
+                        }
+                    }
+                }
+
+                numero_bloc += 1;
+            }
         }
 
+        // Retourner le plateau créé.
         Self {
             width: BOARD_WIDTH,
             height: BOARD_HEIGHT,
-            obstacles,
+            tuiles,
+        }
+    }
+
+    pub fn tuile(&self, x: usize, y: usize) -> Option<u8> {
+        if x < self.width && y < self.height {
+            let index = y * self.width + x;
+            Some(self.tuiles[index])
+        } else {
+            None
         }
     }
 
     /// Crée une planche de jeu à partir d'une spécification
     ///
     /// La spécification est une chaîne de caractères qui indique l'emplacement des obstacles
-    pub fn from(obstacles: String) -> Self {
-        let mut grid = Self::new();
+    pub fn from(texte: String) -> Option<Self> {
+        let octets = texte.as_bytes();
 
-        for (i, c) in obstacles.chars().enumerate() {
-            if i < BOARD_WIDTH * BOARD_HEIGHT {
-                grid.obstacles[i] = c == '1';
-            } else {
-                break; // ignore les caractères supplémentaires
-            }
+        //pour que tous le joueur aient la meme carte
+        if octets.len() != BOARD_WIDTH * BOARD_HEIGHT {
+            return None;
+        }
+        let mut tuiles = [5; BOARD_WIDTH * BOARD_HEIGHT];
+        for (index, caractere) in texte.chars().enumerate() {
+            tuiles[index] = match caractere {
+                '0' => 0,
+                '1' => 1,
+                '2' => 2,
+                '3' => 3,
+                '4' => 4,
+                '5' => 5,
+                '6' => 6,
+                '7' => 7,
+                _ => return None,
+            };
         }
 
-        grid
+        Some(Self {
+            width: BOARD_WIDTH,
+            height: BOARD_HEIGHT,
+            tuiles,
+        })
     }
 
     /// Vérifie si un emplacement contient un obstacle
     pub fn is_obstacle(&self, x: usize, y: usize) -> Option<bool> {
-        if x < self.width && y < self.height {
-            Some(self.obstacles[y * self.width + x])
-        } else {
-            None
+        match self.tuile(x, y) {
+            Some(code) => {
+                if code <= 4 {
+                    Some(true)
+                } else {
+                    Some(false)
+                }
+            }
+            None => None,
         }
     }
 
@@ -81,10 +142,13 @@ impl Board {
 
     /// Convertit une planche de jeu en chaîne de caractères
     pub fn serialize(&self) -> String {
-        self.obstacles
-            .iter()
-            .map(|&b| if b { '1' } else { '0' })
-            .collect()
+        let mut texte = String::new();
+
+        for code in &self.tuiles {
+            texte.push_str(&code.to_string());
+        }
+
+        texte
     }
     //calculer la marge pour le placement des obstacles sur le plateau de jeu
     fn calculate_margin(dimension: usize) -> usize {

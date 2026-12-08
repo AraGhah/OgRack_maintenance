@@ -349,7 +349,9 @@ fn run(
                     io::ErrorKind::WouldBlock
                         | io::ErrorKind::TimedOut
                         | io::ErrorKind::Interrupted
+                        | io::ErrorKind::ConnectionReset
                 ) => {}
+
             Err(error) => return Err(error),
         }
 
@@ -372,17 +374,18 @@ fn generate_client_id(clients: &HashMap<String, ClientInfo>) -> Option<String> {
 }
 
 /// Retire les clients inactifs et informe le monde de leur départ
-fn prune_expired_clients(clients: &mut HashMap<String, ClientInfo>, received_messages: &Sender<Message>, 
+fn prune_expired_clients(
+    clients: &mut HashMap<String, ClientInfo>,
+    received_messages: &Sender<Message>,
 ) -> io::Result<()> {
     let now = Instant::now();
 
-
     // Récupérer les identifiants des clients inactifs
     let expired: Vec<String> = clients
-    .iter()
-    .filter(|(_, client)| now.duration_since(client.last_seen) >= KEEPALIVE_TIMEOUT)
-    .map(|(id, _)| id.clone())
-    .collect();
+        .iter()
+        .filter(|(_, client)| now.duration_since(client.last_seen) >= KEEPALIVE_TIMEOUT)
+        .map(|(id, _)| id.clone())
+        .collect();
 
     // Supprimer les clients inactifs et informer le monde
     for id in expired {
@@ -393,11 +396,14 @@ fn prune_expired_clients(clients: &mut HashMap<String, ClientInfo>, received_mes
     }
 
     Ok(())
-}  
+}
 
 /// Vérifie si un identifiant peut être accepté
 fn can_register_client_id(clients: &HashMap<String, ClientInfo>, id: &str) -> bool {
-    is_valid_player_id(id) && !clients.keys().any(|existing| player_ids_equivalent(existing, id))
+    is_valid_player_id(id)
+        && !clients
+            .keys()
+            .any(|existing| player_ids_equivalent(existing, id))
 }
 
 /// Vérifie si la partie a atteint le nombre maximal de joueurs (M12)

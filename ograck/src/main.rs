@@ -157,7 +157,7 @@ async fn main() {
         // Preparer les ressources de la partie progressivement.
         if current_state == GameState::Lobby || current_state == GameState::Playing {
             if !assets.playing_assets_loaded().await {
-                assets.load_next_playing().await;
+                assets.load_playing_next().await;
             }
         }
 
@@ -222,9 +222,11 @@ async fn main() {
             None => {}
         }
 
-        // Gérer les pas quand les ressources de la partie sont chargées.
         if current_state == Playing && assets.playing_assets_loaded().await {
             moving_sound_effects(&game, &assets, in_movement, &mut walking_state);
+        }
+        if current_state == GameState::Playing {
+            jouer_bips_radar(&mut game, &assets);
         }
         renderer::draw(&game, &assets);
 
@@ -550,8 +552,7 @@ fn verify_obstacle(board: &Board, human_pos: Vec2, zombie_pos: Vec2) -> bool {
 
     let stpes = (distance * 10.0).ceil() as usize;
     for steps in 0..=stpes {
-        let _fraction = steps as f32 / stpes.max(1) as f32;
-        let fraction = steps as f32 / steps.max(1) as f32;
+        let fraction = steps as f32 / stpes.max(1) as f32;
         let position = human_pos + direction * fraction;
 
         let x = position.x.round() as usize;
@@ -562,6 +563,44 @@ fn verify_obstacle(board: &Board, human_pos: Vec2, zombie_pos: Vec2) -> bool {
     }
     false
 }
+
+fn jouer_bips_radar(game: &mut Game, assets: &Assets) {
+    let Some(debut) = game.radar_debut else {
+        return;
+    };
+
+    if game.is_zombie || game.etat_manche != 0 {
+        return;
+    }
+
+    let Some(son) = &assets.radar_beep else {
+        return;
+    };
+
+    let temps_ecoule = debut.elapsed().as_secs_f64();
+    let largeur_plateau = game::WINDOW_WIDTH as f64;
+    let taille = game::TILE_SIZE as f64;
+
+    for zombie in &mut game.radar_zombies {
+        let x = zombie.0.0;
+        let bip_joue = zombie.1;
+
+        let centre_x = (x as f64 + 0.5) * taille;
+        let moment_detection = (centre_x / largeur_plateau) * game::DUREE_BALAYAGE_RADAR;
+
+        if !bip_joue && temps_ecoule >= moment_detection {
+            play_sound(
+                son,
+                PlaySoundParams {
+                    looped: false,
+                    volume: 1.0,
+                },
+            );
+            zombie.1 = true;
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
