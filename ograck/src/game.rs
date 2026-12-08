@@ -88,6 +88,8 @@ pub struct Game {
     pub lobby_state_sent: bool,
     pub lobby_state_last_sent: f64,
     pub input_ip: String,
+    // M1 : message d'erreur si l'adresse IP saisie est invalide
+    pub ip_error: Option<String>,
     pub host_ip: String,
 
     pub is_zombie: bool,
@@ -189,6 +191,7 @@ impl Game {
             lobby_state_sent: false,
             lobby_state_last_sent: 0.0,
             input_ip: String::from("127.0.0.1"),
+            ip_error: None,
             host_ip: String::new(),
             is_zombie: false,
             position: [0.0, 0.0],
