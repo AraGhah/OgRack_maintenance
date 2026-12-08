@@ -39,7 +39,7 @@ pub const SERVER_PORT: u16 = 50505;
 pub const KEEPALIVE_TIMEOUT: Duration = Duration::from_millis(500);
 
 const SERVER_TICK: Duration = Duration::from_millis(100);
-const CLIENT_ID_COUNT: usize = 1_000;
+
 const MAX_PLAYERS: usize = 8; // M12 : nombre maximal de joueurs dans une partie
 
 enum ServerCommand {
@@ -250,31 +250,7 @@ fn run(
                                 );
                             }
                         }
-                        Message::NETGetID => {
-                            //m12
-                            if is_full(&clients) {
-                                socket.send_to(&Message::NETServerFull.serialize(), address)?;
-                            } else if !can_join_game(game_started, false) {
-                                // un identifiant genere est toujours nouveau
-                                socket.send_to(
-                                    &Message::NETGameAlreadyStarted.serialize(),
-                                    address,
-                                )?;
-                            } else if let Some(id) = generate_client_id(&clients) {
-                                clients.insert(
-                                    id.clone(),
-                                    ClientInfo {
-                                        address,
-                                        last_seen: Instant::now(),
-                                    },
-                                );
 
-                                let response = Message::NETReturnID { id };
-                                socket.send_to(&response.serialize(), address)?;
-                            } else {
-                                eprintln!("Identifiant client indisponible");
-                            }
-                        }
                         Message::NETRegisterID { id } => {
                             prune_expired_clients(&mut clients, &received_messages)?;
 
@@ -357,20 +333,6 @@ fn run(
 
         prune_expired_clients(&mut clients, &received_messages)?;
     }
-}
-
-/// Génère un identifiant client unique de trois chiffres
-fn generate_client_id(clients: &HashMap<String, ClientInfo>) -> Option<String> {
-    let available_ids: Vec<usize> = (0..CLIENT_ID_COUNT)
-        .filter(|number| !clients.contains_key(&format!("{number:03}")))
-        .collect();
-
-    if available_ids.is_empty() {
-        return None;
-    }
-
-    let index = rand::random_range(0..available_ids.len());
-    Some(format!("{:03}", available_ids[index]))
 }
 
 /// Retire les clients inactifs et informe le monde de leur départ

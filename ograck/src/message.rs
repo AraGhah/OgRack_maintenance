@@ -3,7 +3,6 @@ pub const MAX_UDP_DATAGRAM_SIZE: usize = 65_507;
 
 pub enum Message {
     // Net = messages de gestion réseau entre le serveur et le client
-    NETGetID, // demande d'ID
     NETKeepAlive {
         id: String,
     }, // ligne de vie
@@ -13,8 +12,8 @@ pub enum Message {
     NETRegisterID {
         id: String,
     }, // demande de réservation d'un identifiant choisi
-    NETIDTaken, // identifiant déjà utilisé
-    NETServerFull, // partie complète (M12)
+    NETIDTaken,            // identifiant déjà utilisé
+    NETServerFull,         // partie complète (M12)
     NETGameAlreadyStarted, // partie deja commencee (C11)
 
     // C2S = du client vers le serveur, S2C = du serveur vers le client
@@ -133,7 +132,7 @@ impl Message {
                 )
                 .into_bytes()
             }
-            Message::NETGetID => "GID".to_string().into_bytes(),
+
             Message::NETKeepAlive { id } => format!("KEEP|{}", id).into_bytes(),
             Message::NETReturnID { id } => format!("RID|{}", id).into_bytes(),
             Message::NETRegisterID { id } => format!("REG|{}", id).into_bytes(),
@@ -257,7 +256,6 @@ impl Message {
                 })
             }
 
-            "GID" if parts.len() == 1 => Some(Message::NETGetID),
             "KEEP" if parts.len() == 2 => {
                 let id = parts[1].to_string();
                 Some(Message::NETKeepAlive { id })

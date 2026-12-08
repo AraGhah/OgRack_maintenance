@@ -441,7 +441,6 @@ fn draw_lobby(game: &Game, assets: &Assets) {
             );
         }
 
-
         let text_dims = measure_text(&game.input_ip, Some(&assets.comic_font), 25, 1.0);
         let alpha = (get_time() * 4.0).sin() as f32 * 0.5 + 0.5;
         let fade_color = Color::new(1.0, 1.0, 1.0, alpha);
@@ -786,6 +785,17 @@ fn draw_playing(game: &Game, assets: &Assets) {
             20,
             couleur,
         );
+    }
+
+    // E6 : barre d'endurance en bas à droite (ATH)
+    if !game.is_zombie {
+        let largeur = 150.0;
+        let x = screen_width() - largeur - 20.0;
+        let y = screen_height() - 30.0;
+
+        draw_text_with_outline("Endurance", x, y - 6.0, &assets.comic_font, 16, WHITE);
+        draw_rectangle(x, y, largeur, 12.0, DARKGRAY);
+        draw_rectangle(x, y, largeur * game.endurance / 100.0, 12.0, SKYBLUE);
     }
 }
 

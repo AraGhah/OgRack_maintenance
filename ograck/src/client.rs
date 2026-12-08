@@ -24,12 +24,12 @@
 ///
 use crate::message::{MAX_UDP_DATAGRAM_SIZE, Message, is_valid_player_id};
 use crate::server::SERVER_PORT;
+use regex::Regex;
 use std::io;
 use std::net::{SocketAddr, UdpSocket};
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
-use regex::Regex;
 
 const CLIENT_TICK: Duration = Duration::from_millis(100);
 const CLIENT_ID_TIMEOUT: Duration = Duration::from_secs(5);
@@ -49,11 +49,9 @@ pub struct Client {
 }
 
 impl Client {
-    /// Établit une connexion avec le serveur
-    pub fn connect(server_address: &str, requested_id: Option<&str>) -> Result<Self, String> {
-        if let Some(id) = requested_id
-            && !is_valid_player_id(id)
-        {
+    /// Le joueur doit fournir son identifiant : le serveur n'en génère plus (D5)
+    pub fn connect(server_address: &str, requested_id: &str) -> Result<Self, String> {
+        if !is_valid_player_id(requested_id) {
             return Err("Identifiant invalide".to_string());
         }
 
@@ -72,9 +70,8 @@ impl Client {
 
         socket
             .send_to(
-                &match requested_id {
-                    Some(id) => Message::NETRegisterID { id: id.to_string() },
-                    None => Message::NETGetID,
+                &Message::NETRegisterID {
+                    id: requested_id.to_string(),
                 }
                 .serialize(),
                 server_address,
@@ -113,7 +110,7 @@ impl Client {
                     if let Some(Message::NETReturnID { id }) =
                         Message::deserialize(&buffer[..amount])
                     {
-                        if requested_id.is_some_and(|requested_id| requested_id != id) {
+                        if requested_id != id {
                             return Err("Mauvais identifiant retourné".to_string());
                         }
                         break id;
