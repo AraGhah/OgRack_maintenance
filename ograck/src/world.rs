@@ -421,7 +421,15 @@ fn run(server: Arc<Server>, shutdown: Receiver<()>) -> io::Result<()> {
                 Message::C2SObstacles { id } => {
                     let obstacles = board.serialize();
 
-                    server.send_to_one(&id, &Message::S2CObstacles { obstacles })?;
+                    for (partie, morceau) in obstacles.as_bytes().chunks(1200).enumerate() {
+                        server.send_to_one(
+                            &id,
+                            &Message::S2CObstacles {
+                                partie,
+                                obstacles: String::from_utf8_lossy(morceau).to_string(),
+                            },
+                        )?;
+                    }
 
                     for (player_id, player) in &players {
                         match player.position {

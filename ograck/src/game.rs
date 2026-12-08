@@ -108,6 +108,7 @@ pub struct Game {
     pub world: Option<World>,
     pub server: Option<Arc<Server>>,
     pub board: Option<Board>,
+    pub obstacles_parts: [Option<String>; 3],
     pub obstacles_requested: bool,
     pub obstacles_last_requested: f64,
 
@@ -226,6 +227,7 @@ impl Game {
             world: None,
             server: None,
             board: None,
+            obstacles_parts: [None, None, None],
             obstacles_requested: false,
             obstacles_last_requested: 0.0,
             direction: (0, 0),

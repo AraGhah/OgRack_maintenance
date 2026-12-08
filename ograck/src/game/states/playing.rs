@@ -84,13 +84,20 @@ pub fn update(game: &mut Game, input: &Input) {
                     }
                 }
 
-                Ok(Some(Message::S2CObstacles { obstacles })) => {
-                    if game.board.is_none() {
-                        game.board = Board::from(obstacles);
+                Ok(Some(Message::S2CObstacles { partie, obstacles })) => {
+                    if game.board.is_none() && partie < 3 {
+                        game.obstacles_parts[partie] = Some(obstacles);
 
-                        if game.board.is_none() {
-                            eprintln!("Le plateau reçu est invalide.");
-                            game.obstacles_requested = false;
+                        if let [Some(a), Some(b), Some(c)] = &game.obstacles_parts {
+                            let obstacles = format!("{}{}{}", a, b, c);
+
+                            game.board = Board::from(obstacles);
+
+                            if game.board.is_none() {
+                                eprintln!("Le plateau reçu est invalide.");
+                                game.obstacles_parts = [None, None, None];
+                                game.obstacles_requested = false;
+                            }
                         }
                     }
                 }
