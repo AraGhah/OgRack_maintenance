@@ -156,6 +156,7 @@ pub struct Game {
     pub glitch_kind: Option<GlitchKind>, // glitch en cours ou None
     pub glitch_remaining: f32,           // secondes restantes du glitch en cours
     pub glitch_duration: f32,            // duree totale du glitch en cours
+    pub frenzy_until: f64,               // E4 : fin de la frénésie zombie
 }
 
 // Une ligne du classement de fin de manche
@@ -250,6 +251,7 @@ impl Game {
             radar_zombies: Vec::new(),
             antidote: None,
             version_antidote: 0,
+            frenzy_until: 0.0,
         }
     }
 

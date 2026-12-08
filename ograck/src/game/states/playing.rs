@@ -5,6 +5,7 @@ use crate::message::Message;
 use macroquad::time::{get_frame_time, get_time};
 
 const OBSTACLES_RETRY_SECONDS: f64 = 0.5;
+const FRENZY_SECONDS: f64 = 10.0; // E4 : durée de la frénésie
 use std::time::Instant;
 
 /// Gère les interactions de la scène d'action
@@ -91,6 +92,11 @@ pub fn update(game: &mut Game, input: &Input) {
                 }
                 Ok(Some(Message::S2CZombieState { id, is_zombie })) => {
                     if id != game.my_id {
+                        // E4 : un humain vient d'être attrapé, les zombies accélèrent 10 secondes
+                        let deja_zombie = game.other_player_zombie_states.get(&id) == Some(&true);
+                        if is_zombie && !deja_zombie && game.is_zombie {
+                            game.frenzy_until = get_time() + FRENZY_SECONDS;
+                        }
                         game.other_player_zombie_states.insert(id, is_zombie);
                     }
                 }
@@ -220,7 +226,12 @@ pub fn update(game: &mut Game, input: &Input) {
             }
 
             if let Some(target) = game.movement_target {
-                let distance = game.movement_speed.tiles_per_second() * get_frame_time();
+                let mut vitesse = game.movement_speed.tiles_per_second();
+                // E4 : un zombie va 2,5 fois plus vite
+                if game.is_zombie && get_time() < game.frenzy_until {
+                    vitesse *= 3.5;
+                }
+                let distance = vitesse * get_frame_time();
 
                 if advance_toward_tile(&mut game.position, target, distance) {
                     game.position = [target.0 as f32, target.1 as f32];
