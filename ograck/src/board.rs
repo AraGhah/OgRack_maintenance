@@ -1,6 +1,16 @@
 const BOARD_WIDTH: usize = crate::game::WINDOW_WIDTH / crate::game::TILE_SIZE;
 const BOARD_HEIGHT: usize = crate::game::WINDOW_HEIGHT / crate::game::TILE_SIZE;
 
+const TETROMINOS: [[(usize, usize); 4]; 7] = [
+    [(0, 0), (1, 0), (2, 0), (3, 0)], // I
+    [(0, 0), (1, 0), (0, 1), (1, 1)], // O
+    [(0, 0), (1, 0), (2, 0), (1, 1)], // T
+    [(1, 0), (2, 0), (0, 1), (1, 1)], // S
+    [(0, 0), (1, 0), (1, 1), (2, 1)], // Z
+    [(0, 0), (0, 1), (0, 2), (1, 2)], // L
+    [(1, 0), (1, 1), (1, 2), (0, 2)], // J
+];
+const PIECE_SPACING: usize = 5; // boîte de 4 + 1 tuile de couloir
 /// Planche de jeu
 pub struct Board {
     pub width: usize,
@@ -37,19 +47,19 @@ impl Board {
                         rand::random_range(0..=4)
                     };
 
-                    let largeur = rand::random_range(1..=2);
-                    let hauteur = rand::random_range(1..=2);
+                    //une pièce de Tetris au hasard,
+                    let piece = TETROMINOS[rand::random_range(0..TETROMINOS.len())];
+                    let rotation = rand::random_range(0..4);
+                    let cases = piece.map(|(px, py)| rotate(px, py, rotation));
 
-                    for vertical_offset in 0..hauteur {
-                        for horizontal_offset in 0..largeur {
-                            if x + horizontal_offset < BOARD_WIDTH
-                                && y + vertical_offset < BOARD_HEIGHT
-                            {
-                                let index =
-                                    (y + vertical_offset) * BOARD_WIDTH + x + horizontal_offset;
+                    // La pièce doit rester dans le plateau sans toucher les bords
+                    let dans_le_plateau = cases
+                        .iter()
+                        .all(|&(px, py)| x + px < BOARD_WIDTH - 1 && y + py < BOARD_HEIGHT - 1);
 
-                                tuiles[index] = code;
-                            }
+                    if dans_le_plateau {
+                        for (px, py) in cases {
+                            tuiles[(y + py) * BOARD_WIDTH + x + px] = code;
                         }
                     }
                 }
@@ -215,4 +225,13 @@ impl Board {
         }
         best_position
     }
+}
+
+/// Fait tourner une case de pièce
+fn rotate(x: usize, y: usize, rotation: usize) -> (usize, usize) {
+    let (mut x, mut y) = (x, y);
+    for _ in 0..rotation {
+        (x, y) = (3 - y, x);
+    }
+    (x, y)
 }
