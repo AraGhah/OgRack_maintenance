@@ -31,7 +31,7 @@ pub fn update(game: &mut Game, input: &Input) {
         if game.is_host {
             match Server::start() {
                 Ok(server) => {
-                    match Client::connect(&format!("127.0.0.1:{SERVER_PORT}"), Some(&game.my_id)) {
+                    match Client::connect(&format!("127.0.0.1:{SERVER_PORT}"), &game.my_id) {
                         Ok(client) => {
                             let server = Arc::new(server);
                             game.world = Some(World::start(Arc::clone(&server)));
@@ -53,14 +53,13 @@ pub fn update(game: &mut Game, input: &Input) {
                 }
             }
         } else {
-
             // M1 : refuser une adresse invalide avant d'essayer de se connecter
             if !crate::client::is_valid_ip_address(&game.input_ip) {
                 game.ip_error = Some("Adresse IP invalide (ex.: 192.168.0.12)".to_string());
                 return;
             }
-            
-            match Client::connect(&game.input_ip, Some(&game.my_id)) {
+
+            match Client::connect(&game.input_ip, &game.my_id) {
                 Ok(client) => {
                     game.my_id = client.client_id.clone();
                     game.client = Some(client);
