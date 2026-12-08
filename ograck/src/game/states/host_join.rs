@@ -100,3 +100,14 @@ fn generer_nom_aleatoire(current_id: &str, rng: &mut impl Rng) -> String {
     }
     name
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// C9 : l'adresse est coupée après le dernier point
+    #[test]
+    fn c9_prefixe_sous_reseau() {
+        assert_eq!(prefixe_sous_reseau("192.168.1.37"), "192.168.1.");
+    }
+}

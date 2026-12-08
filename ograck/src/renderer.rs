@@ -441,7 +441,6 @@ fn draw_lobby(game: &Game, assets: &Assets) {
             );
         }
 
-
         let text_dims = measure_text(&game.input_ip, Some(&assets.comic_font), 25, 1.0);
         let alpha = (get_time() * 4.0).sin() as f32 * 0.5 + 0.5;
         let fade_color = Color::new(1.0, 1.0, 1.0, alpha);
@@ -1039,5 +1038,11 @@ mod tests {
         assert_eq!(PROMPT_SEGMENTS.concat(), PROMPT_TEXT);
         // On verifie que le morceau du milieu est bel et bien ENTER
         assert_eq!(PROMPT_SEGMENTS[1], "ENTER");
+    }
+    /// A9 : la présentation est invisible au début et complètement visible au milieu
+    #[test]
+    fn a9_fondu_de_la_presentation() {
+        assert_eq!(presentation_alpha(0.0), 0.0);
+        assert_eq!(presentation_alpha(PRESENTATION_SECONDS / 2.0), 1.0);
     }
 }

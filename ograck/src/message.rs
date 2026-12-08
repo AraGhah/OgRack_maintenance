@@ -430,3 +430,14 @@ pub fn is_valid_player_id(id: &str) -> bool {
 pub fn player_ids_equivalent(a: &str, b: &str) -> bool {
     a.to_lowercase() == b.to_lowercase()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// D5 : l'ancienne demande d'identifiant automatique plus reconnue
+    #[test]
+    fn d5_demande_id_automatique_retiree() {
+        assert!(Message::deserialize(b"GID").is_none());
+    }
+}
