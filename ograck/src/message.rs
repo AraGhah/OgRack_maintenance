@@ -92,8 +92,11 @@ pub enum Message {
         manche: usize,
         zombies: Vec<(usize, usize)>,
     },
+    S2CAntidote {
+        position: Option<(usize, usize)>,
+        version: usize,
+    },
 }
-
 impl Message {
     // Sérialisation ultra-simple en texte pour éviter les dépendances lourdes (Serde)
     pub fn serialize(&self) -> Vec<u8> {
@@ -186,6 +189,11 @@ impl Message {
 
                 format!("PILES|{}|{}|{}", version, recharges, positions).into_bytes()
             } // IA
+
+            Message::S2CAntidote { position, version } => match position {
+                Some((x, y)) => format!("ANTIDOTE|{}|{}|{}", version, x, y).into_bytes(),
+                None => format!("ANTIDOTE|{}", version).into_bytes(),
+            },
         }
     }
 
@@ -344,6 +352,25 @@ impl Message {
                     recharges,
                 })
             } // IA
+
+            "ANTIDOTE" if parts.len() == 4 => {
+                let version = parts[1].parse().ok()?;
+                let x = parts[2].parse().ok()?;
+                let y = parts[3].parse().ok()?;
+
+                Some(Message::S2CAntidote {
+                    position: Some((x, y)),
+                    version,
+                })
+            }
+            "ANTIDOTE" if parts.len() == 2 => {
+                let version = parts[1].parse().ok()?;
+
+                Some(Message::S2CAntidote {
+                    position: None,
+                    version,
+                })
+            }
             _ => None,
         }
     }

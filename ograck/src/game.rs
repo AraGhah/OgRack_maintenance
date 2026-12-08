@@ -18,6 +18,7 @@ pub const SCOREBOARD_DISPLAY_TIME: Duration = Duration::from_secs(5); // durée 
 pub const DUREE_BALAYAGE_RADAR: f64 = 1.0;
 pub const DUREE_MARQUEUR_RADAR: f64 = 2.0;
 
+pub const PRESENTATION_SECONDS: f32 = 3.0; // A9 : durée de l'écran de présentation
 /// Les différents états du jeu
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum GameState {
@@ -90,6 +91,8 @@ pub struct Game {
     pub lobby_state_sent: bool,
     pub lobby_state_last_sent: f64,
     pub input_ip: String,
+    // M1 : message d'erreur si l'adresse IP saisie est invalide
+    pub ip_error: Option<String>,
     pub host_ip: String,
 
     pub is_zombie: bool,
@@ -106,6 +109,7 @@ pub struct Game {
     pub server: Option<Arc<Server>>,
     pub board: Option<Board>,
     pub obstacles_requested: bool,
+    pub obstacles_last_requested: f64,
 
     pub direction: (i32, i32),
     pub batterie: f32,
@@ -114,6 +118,8 @@ pub struct Game {
     pub version_piles: usize,
     pub nombre_recharges: usize,
     //IA
+    pub antidote: Option<(usize, usize)>,
+    pub version_antidote: usize,
 
     //IA
     pub radar_position: Option<(usize, usize)>,
@@ -204,6 +210,7 @@ impl Game {
             lobby_state_sent: false,
             lobby_state_last_sent: 0.0,
             input_ip: String::from("127.0.0.1"),
+            ip_error: None,
             host_ip: String::new(),
             is_zombie: false,
             position: [0.0, 0.0],
@@ -218,6 +225,7 @@ impl Game {
             server: None,
             board: None,
             obstacles_requested: false,
+            obstacles_last_requested: 0.0,
             direction: (0, 0),
             batterie: 100.0,
             piles: Vec::new(),
@@ -240,6 +248,8 @@ impl Game {
             radar_dernier_scan: 0,
             radar_debut: None,
             radar_zombies: Vec::new(),
+            antidote: None,
+            version_antidote: 0,
         }
     }
 

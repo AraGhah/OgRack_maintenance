@@ -1,5 +1,5 @@
 use crate::assets::Assets;
-use crate::game::{Game, GameState, HostJoinFocus, SCOREBOARD_DISPLAY_TIME};
+use crate::game::{Game, GameState, HostJoinFocus, PRESENTATION_SECONDS, SCOREBOARD_DISPLAY_TIME};
 
 use crate::board::Board;
 use crate::game::GlitchKind;
@@ -12,6 +12,9 @@ use macroquad::texture::{DrawTextureParams, draw_texture_ex};
 use macroquad::time::get_time;
 use macroquad::window::{screen_height, screen_width};
 
+const PRESENTATION_TEXT: &str = "Les Codeurs pro présentent...";
+const LOGO_SIZE: f32 = 200.0;
+const PRESENTATION_FADE_SECONDS: f32 = 0.5;
 const ENTER_COLOR: Color = ORANGE; //couleur choisie pour le Enter
 const PROMPT_TEXT: &str = "Appuyer sur ENTER pour jouer"; //la chaine au complet
 const PROMPT_SEGMENTS: [&str; 3] = ["Appuyer sur ", "ENTER", " pour jouer"]; // la chaine segmentée
@@ -83,6 +86,11 @@ fn draw_disconnected(assets: &Assets) {
 
 /// Dessine la scène d'introduction (écran titre)
 fn draw_intro(game: &Game, assets: &Assets) {
+    // A9 : présentation de l'équipe avant le titre du jeu
+    if game.intro_elapsed() < PRESENTATION_SECONDS {
+        draw_presentation(game, assets);
+        return;
+    }
     let background = match &assets.intro_background {
         Some(background) => background,
         None => return,
@@ -135,7 +143,7 @@ fn draw_intro(game: &Game, assets: &Assets) {
     );
     draw_enter_prompt(assets);
 
-    let fade_alpha = (1.0 - game.intro_elapsed() / 2.0).clamp(0.0, 1.0);
+    let fade_alpha = (1.0 - (game.intro_elapsed() - PRESENTATION_SECONDS) / 2.0).clamp(0.0, 1.0);
     if fade_alpha > 0.0 {
         draw_rectangle(
             0.0,
@@ -147,6 +155,43 @@ fn draw_intro(game: &Game, assets: &Assets) {
     }
 }
 
+/// Dessine l'écran de présentation de l'équipe (logo et texte) avant le titre
+fn draw_presentation(game: &Game, assets: &Assets) {
+    draw_rectangle(0.0, 0.0, screen_width(), screen_height(), BLACK);
+
+    let color = Color::new(1.0, 1.0, 1.0, presentation_alpha(game.intro_elapsed()));
+
+    if let Some(logo) = &assets.team_logo {
+        draw_texture_ex(
+            logo,
+            (screen_width() - LOGO_SIZE) / 2.0,
+            screen_height() / 2.0 - LOGO_SIZE + 40.0,
+            color,
+            DrawTextureParams {
+                dest_size: Some(vec2(LOGO_SIZE, LOGO_SIZE)),
+                ..Default::default()
+            },
+        );
+    }
+
+    let text_dims = measure_text(PRESENTATION_TEXT, Some(&assets.comic_font), 28, 1.0);
+
+    draw_text_with_outline(
+        PRESENTATION_TEXT,
+        (screen_width() - text_dims.width) / 2.0,
+        screen_height() / 2.0 + 100.0,
+        &assets.comic_font,
+        28,
+        color,
+    );
+}
+
+/// Calcule l'opacité de la présentation : apparition puis disparition en fondu
+fn presentation_alpha(elapsed: f32) -> f32 {
+    (elapsed / PRESENTATION_FADE_SECONDS)
+        .min((PRESENTATION_SECONDS - elapsed) / PRESENTATION_FADE_SECONDS)
+        .clamp(0.0, 1.0)
+}
 // Dessine le texte qui clignote et qui a "ENTER" dans une couleur differente
 fn draw_enter_prompt(assets: &Assets) {
     let alpha = (get_time() * 4.0).sin() as f32 * 0.5 + 0.5;
@@ -372,14 +417,30 @@ fn draw_lobby(game: &Game, assets: &Assets) {
     );
 
     if !game.is_host && game.client.is_none() {
+        // M1 : cadre rouge si l'adresse IP est invalide
+        let color_champ = if game.ip_error.is_some() { RED } else { ORANGE };
+
         draw_rounded_filled_rectangle(
             80.0 - 10.0,
             screen_height() / 6.0 - 25.0,
             ip_dims.width + 30.0,
             35.0,
             8.0,
-            ORANGE,
+            color_champ,
         );
+
+        // M1 : message d'erreur sous le champ de l'adresse IP
+        if let Some(error) = &game.ip_error {
+            draw_text_with_outline(
+                error,
+                80.0,
+                screen_height() / 6.0 + 30.0,
+                &assets.comic_font,
+                15,
+                RED,
+            );
+        }
+
 
         let text_dims = measure_text(&game.input_ip, Some(&assets.comic_font), 25, 1.0);
         let alpha = (get_time() * 4.0).sin() as f32 * 0.5 + 0.5;
@@ -578,6 +639,19 @@ fn draw_playing(game: &Game, assets: &Assets) {
                             dest_size: Some(vec2(TILE_SIZE as f32, TILE_SIZE as f32)),
                             ..Default::default()
                         }, // se termine ici
+                    );
+                }
+            }
+
+            if let Some((x, y)) = game.antidote {
+                let luminosite = calculer_luminosite(game, board, x, y);
+
+                if luminosite > 0.0 {
+                    draw_circle(
+                        x as f32 * crate::game::TILE_SIZE as f32 + 8.0,
+                        y as f32 * crate::game::TILE_SIZE as f32 + 8.0,
+                        6.0,
+                        Color::new(luminosite, 0.0, luminosite, 1.0),
                     );
                 }
             }

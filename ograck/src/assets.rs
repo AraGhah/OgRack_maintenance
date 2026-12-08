@@ -19,6 +19,7 @@ pub struct Assets {
     pub end_background: Option<Texture2D>,
     pub end_music: Option<Sound>,
     pub radar_beep: Option<Sound>,
+    pub team_logo: Option<Texture2D>,
 }
 
 impl Assets {
@@ -51,6 +52,7 @@ impl Assets {
             end_background: None,
             end_music: None,
             radar_beep: None,
+team_logo: None,
         }
     }
 

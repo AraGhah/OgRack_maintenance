@@ -16,10 +16,12 @@ pub fn update(game: &mut Game, input: &Input) {
             && (key.is_ascii_digit() || key == '.')
         {
             game.input_ip.push(key);
+            game.ip_error = None; // M1 : le message disparaît quand on modifie l'adresse
         }
 
         if input.backspace {
             game.input_ip.pop();
+            game.ip_error = None; // M1 : idem quand on efface un caractère
         }
 
         if !input.enter {
@@ -51,6 +53,13 @@ pub fn update(game: &mut Game, input: &Input) {
                 }
             }
         } else {
+
+            // M1 : refuser une adresse invalide avant d'essayer de se connecter
+            if !crate::client::is_valid_ip_address(&game.input_ip) {
+                game.ip_error = Some("Adresse IP invalide (ex.: 192.168.0.12)".to_string());
+                return;
+            }
+            
             match Client::connect(&game.input_ip, Some(&game.my_id)) {
                 Ok(client) => {
                     game.my_id = client.client_id.clone();
