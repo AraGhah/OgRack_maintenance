@@ -101,6 +101,8 @@ pub struct Game {
     pub settings: Settings,
     // A11 : numéro de la ligne sélectionnée pr l'écran de personnalisation 
     pub customize_focus: usize,
+    // A3 
+    pub quit_popup: bool,
     pub host_ip: String,
 
     pub is_zombie: bool,
@@ -226,6 +228,7 @@ impl Game {
             input_ip: String::from("127.0.0.1"),
             settings: Settings::default(),
             customize_focus: 0,
+            quit_popup: false,
             ip_error: None,
             host_ip: String::new(),
             is_zombie: false,
