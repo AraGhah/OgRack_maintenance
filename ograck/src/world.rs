@@ -297,6 +297,23 @@ fn run(server: Arc<Server>, shutdown: Receiver<()>) -> io::Result<()> {
                     }
                 }
 
+                Message::C2SStun { id, cible, manche } => {
+                    if game_started
+                        && debut_pause.is_none()
+                        && !manche_finie
+                        && manche == numero_manche
+                    {
+                        let est_humain = players.get(&id).is_some_and(|player| !player.is_zombie)
+                            && !pending_zombifications.contains_key(&id);
+
+                        let est_zombie = players.get(&cible).is_some_and(|player| player.is_zombie);
+
+                        if est_humain && est_zombie {
+                            server.send_to_one(&cible, &Message::S2CStun { manche })?;
+                        }
+                    }
+                }
+
                 Message::C2SZombieState { id, is_zombie } => {
                     if debut_pause.is_none() && !manche_finie {
                         let player = players.entry(id.clone()).or_default();

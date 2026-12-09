@@ -549,11 +549,10 @@ fn draw_lobby(game: &Game, assets: &Assets) {
     }
 }
 
-fn calculer_luminosite(game: &Game, board: &Board, x: usize, y: usize) -> f32 {
+pub fn calculer_luminosite(game: &Game, board: &Board, x: usize, y: usize) -> f32 {
     if game.is_zombie {
         return 1.0;
     }
-
     let delta_x = x as f32 - game.position[0].round();
     let delta_y = y as f32 - game.position[1].round();
     let distance = (delta_x * delta_x + delta_y * delta_y).sqrt(); // code du prof

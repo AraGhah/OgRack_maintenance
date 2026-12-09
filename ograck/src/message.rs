@@ -96,6 +96,15 @@ pub enum Message {
         position: Option<(usize, usize)>,
         version: usize,
     },
+    C2SStun {
+        id: String,
+        cible: String,
+        manche: usize,
+    },
+
+    S2CStun {
+        manche: usize,
+    },
 }
 impl Message {
     // Sérialisation ultra-simple en texte pour éviter les dépendances lourdes (Serde)
@@ -196,6 +205,12 @@ impl Message {
                 Some((x, y)) => format!("ANTIDOTE|{}|{}|{}", version, x, y).into_bytes(),
                 None => format!("ANTIDOTE|{}", version).into_bytes(),
             },
+
+            Message::C2SStun { id, cible, manche } => {
+                format!("STUN|{}|{}|{}", id, cible, manche).into_bytes()
+            }
+
+            Message::S2CStun { manche } => format!("*STUN|{}", manche).into_bytes(),
         }
     }
 
@@ -374,6 +389,15 @@ impl Message {
                     version,
                 })
             }
+            "STUN" if parts.len() == 4 => Some(Message::C2SStun {
+                id: parts[1].to_string(),
+                cible: parts[2].to_string(),
+                manche: parts[3].parse().ok()?,
+            }),
+
+            "*STUN" if parts.len() == 2 => Some(Message::S2CStun {
+                manche: parts[1].parse().ok()?,
+            }),
             _ => None,
         }
     }

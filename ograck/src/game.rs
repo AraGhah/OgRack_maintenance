@@ -159,6 +159,7 @@ pub struct Game {
     pub glitch_duration: f32,            // duree totale du glitch en cours
     pub frenzy_until: f64,               // E4 : fin de la frénésie zombie
     pub endurance: f32,                  // E6 : endurance du sprint (0 à 100)
+    pub stun_until: f64,
 }
 
 // Une ligne du classement de fin de manche
@@ -256,6 +257,7 @@ impl Game {
             version_antidote: 0,
             frenzy_until: 0.0,
             endurance: 100.0, //  endurance du sprint (0 à 100)
+            stun_until: 0.0,
         }
     }
 
@@ -314,6 +316,7 @@ pub struct Input {
     // Vrai a l'image ou le bouton Y de la manette demande un autre nom (pour A5)
     pub random_name: bool,
     pub sprint: bool, // E6 : vrai tant que le joueur humain maintient le bouton de sprint
+    pub stun: bool,
 }
 #[cfg(test)]
 mod tests {

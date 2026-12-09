@@ -355,6 +355,7 @@ fn lire_clavier() -> Input {
         gamepad_used: false,
         random_name: false,
         sprint: is_key_down(KeyCode::LeftShift) || is_key_down(KeyCode::RightShift), // E6
+        stun: is_key_pressed(KeyCode::F),
     }
 }
 
@@ -380,6 +381,7 @@ fn lire_manette(state: &mut GamepadState) -> Input {
                     Button::North => input.tab = true,
                     Button::West => input.random_name = true,
                     Button::Start => input.start = true,
+                    Button::LeftTrigger => input.stun = true,
                     _ => {}
                 }
             }
@@ -450,6 +452,7 @@ fn combine_inputs(keyboard: Input, gamepad: Input) -> Input {
         gamepad_used: gamepad.gamepad_used,
         random_name: keyboard.random_name || gamepad.random_name,
         sprint: keyboard.sprint || gamepad.sprint,
+        stun: keyboard.stun || gamepad.stun,
     }
 }
 
