@@ -524,30 +524,31 @@ fn moving_sound_effects(
 ) {
     let new_state = determine_walking_state(game.get_state(), in_movement, game.is_zombie);
 
-    if new_state != *walking_state {
-        match &assets.human_footsteps_sound {
-            Some(sound) => {
-                if *walking_state == WalkingState::Human || *walking_state == WalkingState::Zombie {
-                    stop_sound(sound);
-                }
-
-                if new_state == WalkingState::Human || new_state == WalkingState::Zombie {
-                    log::debug!(target: "m11", "[SON] bruits de pas lancés, volume = {}", game.settings.effects_volume);
-                    play_sound(
-                        sound,
-                        PlaySoundParams {
-                            looped: true,
-                            volume: game.settings.effects_volume,
-                        },
-                    );
-                }
-            }
-
-            None => {}
-        }
-
-        *walking_state = new_state;
+    if new_state == *walking_state {
+        return;
     }
+
+    let walking_sound = |state| match state {
+        WalkingState::Human => assets.human_footsteps_sound.as_ref(),
+        WalkingState::Zombie => assets.zombie_walking_sound.as_ref(),
+        WalkingState::None => None,
+    };
+
+    if let Some(sound) = walking_sound(*walking_state) {
+        stop_sound(sound);
+    }
+
+    if let Some(sound) = walking_sound(new_state) {
+        play_sound(
+            sound,
+            PlaySoundParams {
+                looped: true,
+                volume: game.settings.effects_volume,
+            },
+        );
+    }
+
+    *walking_state = new_state;
 }
 //calculer le volume du son selon la distance entre le joueur et le zombie
 fn volume_according_to_distance(distance: f32) -> f32 {
@@ -582,23 +583,18 @@ fn find_zombies(game: &Game) -> Vec<Vec2> {
 }
 //conertir sa position en vecteur 2D et calculer le volume du son pour chaque zombie
 fn zombie_volume(game: &Game) -> f32 {
+    let Some(board) = &game.board else {
+        return 0.0;
+    };
+
     let human_pos = Vec2::new(game.position[0], game.position[1]);
-    let mut volume_max = 0.0_f32;
-
-    if let Some(board) = &game.board {
-        for zombie_pos in find_zombies(game) {
-            let volume = if verify_obstacle(board, human_pos, zombie_pos) {
-                0.0
-            } else {
-                calculate_distance(human_pos, zombie_pos)
-            };
-
-            volume_max = volume_max.max(volume);
-        }
-    }
-
-    volume_max
+    find_zombies(game)
+        .into_iter()
+        .filter(|&pos| !verify_obstacle(board, human_pos, pos))
+        .map(|pos| calculate_distance(human_pos, pos))
+        .fold(0.0_f32, |maximum, volume| f32::max(maximum, volume))
 }
+
 //verifier si la ligne entre le joueur et le zombie touche un obstacle
 fn verify_obstacle(board: &Board, human_pos: Vec2, zombie_pos: Vec2) -> bool {
     let direction = zombie_pos - human_pos;
@@ -660,14 +656,19 @@ mod tests {
     use super::*;
     //1er test si l'humain se deplace tache A12
     #[test]
-    fn test_moving_human() {
-        let resultat = determine_walking_state(Playing, true, false);
-        assert_eq!(resultat, WalkingState::Human);
+    fn a12_test_moving_player() {
+        let humain = determine_walking_state(Playing, true, false);
+        let zombie = determine_walking_state(Playing, true, true);
+        let immobile = determine_walking_state(Playing, false, false);
+
+        assert_eq!(humain, WalkingState::Human);
+        assert_eq!(zombie, WalkingState::Zombie);
+        assert_eq!(immobile, WalkingState::None);
     }
 
     //2eme test unitaire si le volume diminue avec la distance tache A7
     #[test]
-    fn test_volume_decreases_with_distance() {
+    fn a7_test_volume_decreases_with_distance() {
         let volume_proche = volume_according_to_distance(2.0);
         let volume_loin = volume_according_to_distance(10.0);
 
@@ -675,7 +676,18 @@ mod tests {
         assert_eq!(volume_proche, 0.5);
         assert_eq!(volume_loin, 0.1);
     }
+    //3eme test unitaire pour les position M6
+    #[test]
+    fn m6_test_initial_position() {
+        let mut board = Board::new();
+        board.tuiles.fill(5);
 
+        let first = board.initial_position(&[]).unwrap();
+        let second = board.initial_position(&[first]).unwrap();
+
+        assert_eq!(first, (7, 5));
+        assert_eq!(second, (61, 40));
+    }
     // simule une image, donc appelle should_erase_now avec la memoire donnee
     fn simuler_image(state: &mut BackspaceHoldState, is_down: bool, now: f64) -> bool {
         should_erase_now(is_down, now, &mut state.press_start, &mut state.last_repeat)
@@ -704,15 +716,5 @@ mod tests {
     fn a4_croix_au_repos() {
         let directions = dpad_axes_to_directions(0.44, 0.44);
         assert_eq!(directions, (false, false, false, false));
-    }
-    //3eme test unitaire pour les position M6
-    #[test]
-    fn test_initial_position() {
-        let board = Board::new();
-        let first = board.initial_position(&[]).unwrap();
-        let second = board.initial_position(&[first]).unwrap();
-
-        assert_eq!(first, (0, 5));
-        assert_eq!(second, (50, 40));
     }
 }

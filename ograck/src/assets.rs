@@ -20,6 +20,7 @@ pub struct Assets {
     pub end_music: Option<Sound>,
     pub radar_beep: Option<Sound>,
     pub team_logo: Option<Texture2D>,
+    pub zombie_walking_sound: Option<Sound>,
 }
 
 impl Assets {
@@ -39,6 +40,7 @@ impl Assets {
         Self {
             intro_music: Some(intro_music),
             game_music: None,
+            zombie_walking_sound: None,
             frog_font: Some(frog_font),
             comic_font,
             intro_background: Some(intro_background),
@@ -117,6 +119,12 @@ impl Assets {
                     .await
                     .unwrap(),
             );
+        } else if self.zombie_walking_sound.is_none() {
+            self.zombie_walking_sound = Some(
+                load_sound("./assets/zombie_walking_sound_effect.wav")
+                    .await
+                    .unwrap(),
+            );
         } else if self.zombie_groaning_sound.is_none() {
             self.zombie_groaning_sound = Some(
                 load_sound("./assets/zombie_groaning_sound_effect.wav")
@@ -140,6 +148,7 @@ impl Assets {
             self.human.is_some(),
             self.zombie.is_some(),
             self.tiles.is_some(),
+            self.zombie_walking_sound.is_some(),
             self.human_footsteps_sound.is_some(),
             self.zombie_groaning_sound.is_some(),
             self.game_music.is_some(),
@@ -183,7 +192,9 @@ impl Assets {
             }
             None => {}
         }
-
+        if let Some(sound) = self.zombie_walking_sound.take() {
+            stop_sound(&sound);
+        }
         self.game_music = None;
         match &self.human_footsteps_sound {
             Some(sound) => {

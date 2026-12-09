@@ -266,18 +266,18 @@ fn run(server: Arc<Server>, shutdown: Receiver<()>, settings: Settings) -> io::R
                                     && radar_position == Some((x, y));
 
                                 if peut_ramasser_radar {
-                                    // Retirer le radar du plateau.
                                     radar_position = None;
                                     radar_version += 1;
 
-                                    // Prendre une copie des positions au moment du ramassage.
                                     let positions_zombies: Vec<(usize, usize)> = players
                                         .iter()
                                         .filter(|(joueur_id, joueur)| {
                                             joueur.is_zombie
                                                 || pending_zombifications.contains_key(*joueur_id)
                                         })
-                                        .filter_map(|(_, joueur)| joueur.position)
+                                        .map(|(_, joueur)| joueur.position)
+                                        .filter(|position| position.is_some())
+                                        .map(|position| position.unwrap())
                                         .collect();
 
                                     if let Some(joueur) = players.get_mut(&id) {
