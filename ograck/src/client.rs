@@ -1,4 +1,3 @@
-
 /// Client UDP simple
 ///
 /// Il maintient un identifiant unique qui lui est attribué par le serveur lors de la
@@ -25,6 +24,7 @@
 ///
 use crate::message::{MAX_UDP_DATAGRAM_SIZE, Message, is_valid_player_id};
 use crate::server::SERVER_PORT;
+use regex::Regex;
 use std::io;
 use std::net::{SocketAddr, UdpSocket};
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
@@ -33,6 +33,8 @@ use std::time::{Duration, Instant};
 
 const CLIENT_TICK: Duration = Duration::from_millis(100);
 const CLIENT_ID_TIMEOUT: Duration = Duration::from_secs(5);
+const KEEP_ALIVE_INTERVAL: Duration = Duration::from_millis(100);
+const SERVER_TIMEOUT: Duration = Duration::from_secs(5);
 
 enum ClientCommand {
     Send(Vec<u8>),
@@ -47,11 +49,9 @@ pub struct Client {
 }
 
 impl Client {
-    /// Établit une connexion avec le serveur
-    pub fn connect(server_address: &str, requested_id: Option<&str>) -> Result<Self, String> {
-        if let Some(id) = requested_id
-            && !is_valid_player_id(id)
-        {
+    /// Le joueur doit fournir son identifiant : le serveur n'en génère plus (D5)
+    pub fn connect(server_address: &str, requested_id: &str) -> Result<Self, String> {
+        if !is_valid_player_id(requested_id) {
             return Err("Identifiant invalide".to_string());
         }
 
@@ -70,9 +70,8 @@ impl Client {
 
         socket
             .send_to(
-                &match requested_id {
-                    Some(id) => Message::NETRegisterID { id: id.to_string() },
-                    None => Message::NETGetID,
+                &Message::NETRegisterID {
+                    id: requested_id.to_string(),
                 }
                 .serialize(),
                 server_address,
@@ -111,7 +110,7 @@ impl Client {
                     if let Some(Message::NETReturnID { id }) =
                         Message::deserialize(&buffer[..amount])
                     {
-                        if requested_id.is_some_and(|requested_id| requested_id != id) {
+                        if requested_id != id {
                             return Err("Mauvais identifiant retourné".to_string());
                         }
                         break id;
@@ -130,6 +129,12 @@ impl Client {
                             "La partie est complète : il ne reste plus de places disponibles."
                                 .to_string(),
                         );
+                    }
+                    if matches!(
+                        Message::deserialize(&buffer[..amount]),
+                        Some(Message::NETGameAlreadyStarted)
+                    ) {
+                        return Err("La partie a déjà commencé.".to_string());
                     }
                 }
                 Ok(_) => {}
@@ -234,6 +239,8 @@ fn run(
     received_messages: Sender<Message>,
 ) -> io::Result<()> {
     let mut buffer = [0u8; MAX_UDP_DATAGRAM_SIZE];
+    let mut last_keepalive_sent = Instant::now();
+    let mut last_received_response = Instant::now();
 
     loop {
         loop {
@@ -245,33 +252,64 @@ fn run(
                 Err(TryRecvError::Empty) => break,
             }
         }
+        if last_keepalive_sent.elapsed() >= KEEP_ALIVE_INTERVAL {
+            let keep_alive = Message::NETKeepAlive {
+                id: client_id.clone(),
+            };
 
+            socket.send_to(&keep_alive.serialize(), server_address)?;
+            last_keepalive_sent = Instant::now();
+        }
+
+        // Détecter une absence prolongée de réponse du serveur.
+        if last_received_response.elapsed() >= SERVER_TIMEOUT {
+            if received_messages.send(Message::NETServerShutdown).is_err() {
+                eprintln!("Impossible d'envoyer le message au jeu");
+            }
+
+            return Ok(());
+        }
         match socket.recv_from(&mut buffer) {
-            Ok((amount, _)) => {
-                //3eme log recevoir les paquets
+            Ok((amount, address)) if address == server_address => {
                 log::debug!(
-                    "Le worker recoit un paquet {:?}",
+                    "Le worker reçoit un paquet {:?}",
                     String::from_utf8_lossy(&buffer[..amount])
                 );
 
-                if let Some(message) = Message::deserialize(&buffer[..amount])
-                    && received_messages.send(message).is_err()
-                {
-                    return Ok(());
+                if let Some(message) = Message::deserialize(&buffer[..amount]) {
+                    match message {
+                        Message::NETServerAlive => {
+                            last_received_response = Instant::now();
+                        }
+
+                        Message::NETServerShutdown => {
+                            if received_messages.send(Message::NETServerShutdown).is_err() {
+                                eprintln!("Impossible d'envoyer le message au jeu");
+                            }
+
+                            return Ok(());
+                        }
+
+                        other_message => {
+                            if received_messages.send(other_message).is_err() {
+                                return Ok(());
+                            }
+                        }
+                    }
                 }
             }
+
+            Ok(_) => {}
+
             Err(error)
                 if matches!(
                     error.kind(),
-                    io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
-                ) =>
-            {
-                let keep_alive = Message::NETKeepAlive {
-                    id: client_id.clone(),
-                };
-                socket.send_to(&keep_alive.serialize(), server_address)?;
-            }
-            Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+                    io::ErrorKind::WouldBlock
+                        | io::ErrorKind::TimedOut
+                        | io::ErrorKind::Interrupted
+                        | io::ErrorKind::ConnectionReset
+                ) => {}
+
             Err(error) => return Err(error),
         }
     }
@@ -288,4 +326,10 @@ pub fn get_local_ip() -> Option<String> {
     socket.connect("8.8.8.8:80").ok()?;
 
     Some(socket.local_addr().ok()?.ip().to_string())
+}
+
+/// Vérifie si l'adresse IP saisie respecte le format IPv4 (M1)
+pub fn is_valid_ip_address(ip: &str) -> bool {
+    let regex = Regex::new(r"^((25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])$").unwrap();
+    regex.is_match(ip)
 }

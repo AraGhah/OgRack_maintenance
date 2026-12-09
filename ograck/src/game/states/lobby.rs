@@ -13,12 +13,15 @@ const LOBBY_STATE_RETRY_SECONDS: f64 = 0.5;
 pub fn update(game: &mut Game, input: &Input) {
     if game.client.is_none() {
         if let Some(key) = input.character
-            && (key.is_ascii_digit() || key == '.') {
+            && (key.is_ascii_digit() || key == '.')
+        {
             game.input_ip.push(key);
+            game.ip_error = None; // M1 : le message disparaît quand on modifie l'adresse
         }
 
         if input.backspace {
             game.input_ip.pop();
+            game.ip_error = None; // M1 : idem quand on efface un caractère
         }
 
         if !input.enter {
@@ -28,7 +31,7 @@ pub fn update(game: &mut Game, input: &Input) {
         if game.is_host {
             match Server::start() {
                 Ok(server) => {
-                    match Client::connect(&format!("127.0.0.1:{SERVER_PORT}"), Some(&game.my_id)) {
+                    match Client::connect(&format!("127.0.0.1:{SERVER_PORT}"), &game.my_id) {
                         Ok(client) => {
                             let server = Arc::new(server);
                             game.world = Some(World::start(Arc::clone(&server)));
@@ -50,7 +53,13 @@ pub fn update(game: &mut Game, input: &Input) {
                 }
             }
         } else {
-            match Client::connect(&game.input_ip, Some(&game.my_id)) {
+            // M1 : refuser une adresse invalide avant d'essayer de se connecter
+            if !crate::client::is_valid_ip_address(&game.input_ip) {
+                game.ip_error = Some("Adresse IP invalide (ex.: 192.168.0.12)".to_string());
+                return;
+            }
+
+            match Client::connect(&game.input_ip, &game.my_id) {
                 Ok(client) => {
                     game.my_id = client.client_id.clone();
                     game.client = Some(client);
@@ -83,16 +92,21 @@ pub fn update(game: &mut Game, input: &Input) {
                 game.lobby_players
                     .insert(id, super::super::LobbyPlayer { is_ready, is_host });
             }
+            Ok(Some(Message::S2CPlayerLeft { id })) => {
+                game.lobby_players.remove(&id);
+            }
             Ok(Some(Message::S2CStartGame)) => {
                 game.set_state(GameState::Playing);
                 return;
             }
+            Err(error) => {
+                eprintln!("Échec de mise à jour de la salle d'attente : {error}");
+                game.set_state(GameState::Disconnected);
+                return;
+            }
+
             Ok(Some(_)) => {}
             Ok(None) => break,
-            Err(error) => {
-                eprintln!("Échec de mise à jour de la salle d'attente: {error}");
-                break;
-            }
         }
     }
 
