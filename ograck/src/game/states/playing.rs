@@ -2,6 +2,7 @@ use super::super::{Game, GameState, Input};
 use crate::board::Board;
 use crate::game::{GlitchKind, MovementSpeed, build_leaderboard, tirer_delai_glitch};
 use crate::message::Message;
+use crate::renderer::calculer_luminosite;
 use macroquad::time::{get_frame_time, get_time};
 
 const OBSTACLES_RETRY_SECONDS: f64 = 0.5;
@@ -69,6 +70,7 @@ pub fn update(game: &mut Game, input: &Input) {
                         game.last_sent_zombie_state = Some(false);
                         game.batterie = 100.0;
                         game.endurance = 100.0; // E6
+                        game.stun_until = 0.0; // E8
                     }
                     game.etat_manche = etat;
                     game.partie_gagnee = gagnant;
@@ -144,6 +146,13 @@ pub fn update(game: &mut Game, input: &Input) {
                         }
                     }
                 }
+
+                Ok(Some(Message::S2CStun { manche })) => {
+                    if game.is_zombie && manche == game.numero_manche {
+                        game.stun_until = get_time() + 5.0;
+                    }
+                }
+
                 Ok(Some(Message::S2CZombify)) => {
                     game.radar_debut = None;
                     game.radar_zombies.clear();
@@ -201,14 +210,47 @@ pub fn update(game: &mut Game, input: &Input) {
         }
 
         if let Some(board) = &game.board {
+            if input.stun
+                && game.batterie >= 90.0
+                && game.est_lampe_active()
+                && game.etat_manche == 0
+                && game.initial_position_received
+            {
+                for (id, &(x, y)) in &game.other_players {
+                    if game.other_player_zombie_states.get(id) == Some(&true)
+                        && calculer_luminosite(game, board, x, y) > 0.0
+                    {
+                        let message = Message::C2SStun {
+                            id: game.my_id.clone(),
+                            cible: id.clone(),
+                            manche: game.numero_manche,
+                        };
+
+                        match client.send(&message) {
+                            Ok(()) => {
+                                if let Some(batterie) = batterie_apres_stun(game.batterie) {
+                                    game.batterie = batterie;
+                                }
+                            }
+                            Err(error) => {
+                                eprintln!("Échec d'envoi du stun : {error}");
+                            }
+                        }
+
+                        break;
+                    }
+                }
+            }
             if !game.is_zombie {
-                game.batterie =
-                    (game.batterie - get_frame_time() * (100.0 / 60.0)).clamp(0.0, 100.0);
+                game.batterie = drainer_batterie(game.batterie, get_frame_time());
             }
             if game.etat_manche != 0 {
                 return;
             }
             if game.board.is_none() || !game.initial_position_received {
+                return;
+            }
+            if game.is_zombie && get_time() < game.stun_until {
                 return;
             }
             if game.movement_target.is_none() {
@@ -281,6 +323,18 @@ pub fn update(game: &mut Game, input: &Input) {
     // les minuteurs des glitches avancent seulement pour un humain en jeu
     if game.board.is_some() && !game.is_zombie {
         avancer_glitch(game, get_frame_time());
+    }
+}
+
+fn drainer_batterie(batterie: f32, dt: f32) -> f32 {
+    (batterie - dt * (100.0 / 180.0)).clamp(0.0, 100.0)
+}
+
+fn batterie_apres_stun(batterie: f32) -> Option<f32> {
+    if batterie >= 90.0 {
+        Some(batterie - 90.0)
+    } else {
+        None
     }
 }
 
@@ -384,4 +438,27 @@ fn advance_toward_tile(position: &mut [f32; 2], target: (usize, usize), distance
 /// au cas où un paquet UDP aurait été perdu.
 fn should_request_obstacles(board_received: bool, now: f64, last_requested: f64) -> bool {
     !board_received && now - last_requested >= OBSTACLES_RETRY_SECONDS
+}
+
+#[cfg(test)]
+mod tests_e7 {
+    use super::*;
+
+    #[test]
+    fn e7_drainage_batterie() {
+        assert!((drainer_batterie(100.0, 90.0) - 50.0).abs() < 0.001); // le abs a été rechercher sur internet
+        assert_eq!(drainer_batterie(100.0, 180.0), 0.0);
+        assert_eq!(drainer_batterie(0.0, 1.0), 0.0);
+    }
+}
+
+#[cfg(test)]
+mod tests_e8 {
+    use super::*;
+
+    #[test]
+    fn e8_consommation_stun() {
+        assert_eq!(batterie_apres_stun(89.0), None);
+        assert_eq!(batterie_apres_stun(100.0), Some(10.0));
+    }
 }
