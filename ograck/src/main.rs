@@ -8,6 +8,7 @@ mod message;
 mod renderer;
 mod server;
 mod world;
+mod settings;
 use crate::board::Board;
 use crate::game::GameState;
 use crate::game::GameState::Playing;
@@ -83,11 +84,13 @@ async fn main() {
     let mut game = Game::new();
     match &assets.intro_music {
         Some(intro_music) => {
+            log::debug!(target: "m11", "[SON] musique d'intro lancée, volume = {}", game.settings.music_volume);
+
             play_sound(
                 intro_music,
                 PlaySoundParams {
                     looped: true,
-                    volume: 1.0,
+                    volume: game.settings.music_volume,
                 },
             );
         }
@@ -132,6 +135,11 @@ async fn main() {
 
         game.update(&input);
 
+        // M11 : appliquer tout de suite le volume de la musique choisi par l'hôte
+        if let Some(intro_music) = &assets.intro_music {
+            set_sound_volume(intro_music, game.settings.music_volume);
+        }
+
         let current_state = game.get_state();
 
         // Gérer les ressources lorsqu'on change d'écran.
@@ -149,6 +157,9 @@ async fn main() {
                     walking_state = WalkingState::None;
                     zombie_sound_playing = false;
                 }
+                GameState::Customize => {
+                    // A11 
+                }
 
                 GameState::Lobby => {
                     assets.load_lobby().await;
@@ -156,7 +167,7 @@ async fn main() {
                 }
 
                 GameState::Playing => {
-                    assets.uncharge_lobby().await;
+                    log::debug!(target: "m11", "[PARTIE] fiche utilisée : {:?}", game.settings);
                     assets.uncharge_intro_music().await;
                 }
 
@@ -183,11 +194,12 @@ async fn main() {
         }
         if game.get_state() == game::GameState::Playing && !game_music_playing {
             if let Some(music) = &assets.game_music {
+                log::debug!(target: "m11", "[SON] musique de partie lancée, volume = {}", game.settings.music_volume);
                 play_sound(
                     music,
                     PlaySoundParams {
                         looped: true,
-                        volume: 1.0,
+                        volume: game.settings.music_volume,
                     },
                 );
                 game_music_playing = true;
@@ -219,7 +231,7 @@ async fn main() {
                     music,
                     PlaySoundParams {
                         looped: true,
-                        volume: 1.0,
+                        volume: game.settings.music_volume,
                     },
                 );
             }
@@ -232,7 +244,7 @@ async fn main() {
         // Gerer le grognement lorsque le son est charge.
         match &assets.zombie_groaning_sound {
             Some(zombie_sound) => {
-                let volume = zombie_volume(&game);
+                let volume = zombie_volume(&game)* game.settings.effects_volume; // M11
 
                 if current_state == Playing && game.etat_manche == 0 && volume > 0.0 {
                     if !zombie_sound_playing {
@@ -531,7 +543,7 @@ fn moving_sound_effects(
             sound,
             PlaySoundParams {
                 looped: true,
-                volume: 1.0,
+                volume: game.settings.effects_volume,
             },
         );
     }
@@ -631,7 +643,7 @@ fn jouer_bips_radar(game: &mut Game, assets: &Assets) {
                 son,
                 PlaySoundParams {
                     looped: false,
-                    volume: 1.0,
+                    volume: game.settings.effects_volume,
                 },
             );
             zombie.1 = true;

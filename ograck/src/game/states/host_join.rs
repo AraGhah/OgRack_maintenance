@@ -76,7 +76,15 @@ pub fn update(game: &mut Game, input: &Input) {
         }
 
         game.connection_error = None;
-        game.set_state(GameState::Lobby);
+        //game.set_state(GameState::Lobby);
+
+        // A11 : l'hôte passe d'abord par l'écran de personnalisation
+        if game.is_host {
+            game.set_state(GameState::Customize);
+        } else {
+            game.set_state(GameState::Lobby);
+        }
+        
     }
 }
 

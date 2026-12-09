@@ -57,6 +57,10 @@ pub fn draw(game: &Game, assets: &Assets) {
             draw_host_join(game, assets);
         }
 
+        GameState::Customize => {
+            draw_customize(game, assets);
+        }
+
         GameState::Lobby => {
             draw_lobby(game, assets);
         }
@@ -219,6 +223,63 @@ fn prompt_segment_positions(screen_width: f32, widths: [f32; 3]) -> [f32; 3] {
     let start = (screen_width - total) / 2.0;
     // Permet de mettre les chaines une apres l'autre
     [start, start + widths[0], start + widths[0] + widths[1]]
+}
+
+/// Dessine l'écran de personnalisation de l'hôte A11
+fn draw_customize(game: &Game, assets: &Assets) {
+    if let Some(background) = &assets.host_join_background {
+        draw_cover_background(background);
+    }
+
+    draw_text_with_outline(
+        "PERSONNALISATION DE LA PARTIE",
+        80.0,
+        100.0,
+        &assets.comic_font,
+        30,
+        WHITE,
+    );
+
+    // A11 : une ligne par paramètre
+    let s = &game.settings;
+    let lignes = [
+        format!("Vitesse des zombies : {} tuiles/s", s.zombie_speed),
+        format!("Vitesse des humains : {} tuiles/s", s.human_speed),
+        format!("Temps avant le zombie 0 : {} s", s.initial_zombie_delay_secs),
+        format!("Volume de la musique : {} %", (s.music_volume * 100.0).round()),
+        format!("Volume des effets sonores : {} %", (s.effects_volume * 100.0).round()),
+        format!("Longueur du faisceau : {} tuiles", s.beam_length),
+        format!("Angle du faisceau : {}°", s.beam_angle),
+        format!("Points pour gagner : {}", s.points_to_win),
+    ];
+
+    for (index, ligne) in lignes.iter().enumerate() {
+        let y = 180.0 + index as f32 * 45.0;
+
+        let (fleche, couleur) = if index == game.customize_focus {
+            ("> ", ORANGE)
+        } else {
+            ("  ", WHITE)
+        };
+
+        draw_text_with_outline(
+            &format!("{fleche}{ligne}"),
+            80.0,
+            y,
+            &assets.comic_font,
+            22,
+            couleur,
+        );
+    }
+
+    draw_text_with_outline(
+        "TAB : suivant     + / - : modifier     ENTER : continuer",
+        80.0,
+        screen_height() - 40.0,
+        &assets.comic_font,
+        20,
+        ORANGE,
+    );
 }
 
 /// Dessine la scène héberger/rejoindre
@@ -556,7 +617,7 @@ pub fn calculer_luminosite(game: &Game, board: &Board, x: usize, y: usize) -> f3
     let delta_x = x as f32 - game.position[0].round();
     let delta_y = y as f32 - game.position[1].round();
     let distance = (delta_x * delta_x + delta_y * delta_y).sqrt(); // code du prof
-    let portee = 8.0 * (game.batterie / 100.0);
+    let portee = game.settings.beam_length * (game.batterie / 100.0); //M11
 
     let direction_x = game.direction.0 as f32;
     let direction_y = game.direction.1 as f32;
@@ -564,7 +625,12 @@ pub fn calculer_luminosite(game: &Game, board: &Board, x: usize, y: usize) -> f3
     let direction_longueur = (direction_x * direction_x + direction_y * direction_y).sqrt();
 
     let produit_scalaire = delta_x * direction_x + delta_y * direction_y; // produit scalaire utiliser pour verifier si le joueur est devant ou derrière la tuile
-    let est_devant = produit_scalaire >= distance * direction_longueur * 0.7071; // limite la vision a 90 degrés devant le joueur
+    //let est_devant = produit_scalaire >= distance * direction_longueur * 0.7071; // limite la vision a 90 degrés devant le joueur
+
+    // M11 : l'angle vient des paramètres 90° par défaut 45° de chaque côté
+    let demi_angle = game.settings.beam_angle / 2.0;
+    let limite_angle = demi_angle.to_radians().cos();
+    let est_devant = produit_scalaire >= distance * direction_longueur * limite_angle;
 
     let mut obstacle = false;
 
@@ -596,7 +662,7 @@ pub fn calculer_luminosite(game: &Game, board: &Board, x: usize, y: usize) -> f3
             game.glitch_remaining,
             game.glitch_duration,
         );
-        ((portee - distance) / 7.0).clamp(0.0, 1.0) * facteur
+        ((portee - distance) / (game.settings.beam_length - 1.0)).clamp(0.0, 1.0) * facteur //M11
     } else {
         0.0
     };

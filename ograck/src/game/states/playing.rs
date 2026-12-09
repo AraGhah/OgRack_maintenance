@@ -283,7 +283,7 @@ pub fn update(game: &mut Game, input: &Input) {
                 game.endurance = (game.endurance + ENDURANCE_REGEN * get_frame_time()).min(100.0);
             }
             if let Some(target) = game.movement_target {
-                let mut vitesse = game.movement_speed.tiles_per_second();
+                let mut vitesse = game.movement_speed.tiles_per_second(&game.settings);
                 // E4 : un zombie va 2.5 fois plus vite
                 if game.is_zombie && get_time() < game.frenzy_until {
                     vitesse *= 2.5;

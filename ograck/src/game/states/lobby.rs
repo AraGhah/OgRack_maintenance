@@ -34,7 +34,7 @@ pub fn update(game: &mut Game, input: &Input) {
                     match Client::connect(&format!("127.0.0.1:{SERVER_PORT}"), &game.my_id) {
                         Ok(client) => {
                             let server = Arc::new(server);
-                            game.world = Some(World::start(Arc::clone(&server)));
+                            game.world = Some(World::start(Arc::clone(&server), game.settings));
                             game.my_id = client.client_id.clone();
                             game.server = Some(server);
                             game.client = Some(client);
@@ -94,6 +94,10 @@ pub fn update(game: &mut Game, input: &Input) {
             }
             Ok(Some(Message::S2CPlayerLeft { id })) => {
                 game.lobby_players.remove(&id);
+            }
+            // M11 : on remplace notre fiche par celle de l'hôte
+            Ok(Some(Message::S2CSettings { settings })) => {
+                game.settings = settings;
             }
             Ok(Some(Message::S2CStartGame)) => {
                 game.set_state(GameState::Playing);
