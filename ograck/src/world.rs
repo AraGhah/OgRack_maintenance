@@ -2,6 +2,7 @@ use crate::board::Board;
 use crate::game::build_leaderboard;
 use crate::message::Message;
 use crate::server::Server;
+use crate::settings::Settings;
 /// Monde dans lequel les joueurs évoluent.
 ///
 /// Le monde est autoritaire en ce sens qu'il détient la vérité sur l'état général de
@@ -21,7 +22,7 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 const WORLD_TICK: Duration = Duration::from_millis(20);
-const INITIAL_ZOMBIE_DELAY: Duration = Duration::from_secs(10);
+//const INITIAL_ZOMBIE_DELAY: Duration = Duration::from_secs(10);
 const ZOMBIFY_RETRY_INTERVAL: Duration = Duration::from_millis(500);
 const DELAI_APPARITION_PILE: Duration = Duration::from_secs(10);
 const DELAI_ENVOI_PILES: Duration = Duration::from_millis(500);
@@ -38,7 +39,7 @@ const INITIAL_ZOMBIE_BASE_POINTS: u32 = 150; // remplace les points de survie du
 const INITIAL_ZOMBIE_FIRST_CAPTURE_BONUS: u32 = 60;
 const MIN_HUMANS_FOR_LAST_HUMAN_BONUS: usize = 2; // humains qui restent apres le choix du zombie 0
 const SCOREBOARD_RESEND_INTERVAL: Duration = Duration::from_millis(500);
-const POINTS_POUR_GAGNER: u32 = 500;
+//const POINTS_POUR_GAGNER: u32 = 500;
 const PAUSE_ENTRE_MANCHES: Duration = Duration::from_secs(5);
 const INTERVALLE_ENVOI_MANCHE: Duration = Duration::from_millis(500);
 
@@ -176,9 +177,9 @@ pub struct World {
 }
 
 impl World {
-    pub fn start(server: Arc<Server>) -> Self {
+    pub fn start(server: Arc<Server>, settings: Settings) -> Self {
         let (shutdown_tx, shutdown_rx) = mpsc::channel();
-        let worker = thread::spawn(move || run(server, shutdown_rx));
+        let worker = thread::spawn(move || run(server, shutdown_rx, settings));
 
         Self {
             shutdown: shutdown_tx,
@@ -202,7 +203,7 @@ impl Drop for World {
 }
 
 /// Fil d'exécution de la simulation
-fn run(server: Arc<Server>, shutdown: Receiver<()>) -> io::Result<()> {
+fn run(server: Arc<Server>, shutdown: Receiver<()>, settings: Settings) -> io::Result<()> {
     let mut players = HashMap::<String, PlayerState>::new();
     let mut pending_zombifications = HashMap::<String, Instant>::new();
     let mut simulation_started = None;
@@ -458,7 +459,7 @@ fn run(server: Arc<Server>, shutdown: Receiver<()>) -> io::Result<()> {
 
             if !initial_zombie_selected
                 && simulation_started
-                    .is_some_and(|started| started.elapsed() >= INITIAL_ZOMBIE_DELAY)
+                    .is_some_and(|started| started.elapsed() >= Duration::from_secs(settings.initial_zombie_delay_secs))
                 && let Some(id) = choose_initial_zombie(
                     &players,
                     &pending_ids,
@@ -512,7 +513,7 @@ fn run(server: Arc<Server>, shutdown: Receiver<()>) -> io::Result<()> {
                 manche_finie = false;
 
                 for score in scoring.total_scores.values() {
-                    if *score >= POINTS_POUR_GAGNER {
+                    if *score >= settings.points_to_win {
                         manche_finie = true;
                         break;
                     }

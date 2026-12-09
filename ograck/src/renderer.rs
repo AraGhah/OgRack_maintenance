@@ -553,7 +553,7 @@ fn calculer_luminosite(game: &Game, board: &Board, x: usize, y: usize) -> f32 {
     let delta_x = x as f32 - game.position[0].round();
     let delta_y = y as f32 - game.position[1].round();
     let distance = (delta_x * delta_x + delta_y * delta_y).sqrt(); // code du prof
-    let portee = 8.0 * (game.batterie / 100.0);
+    let portee = game.settings.beam_length * (game.batterie / 100.0); //M11
 
     let direction_x = game.direction.0 as f32;
     let direction_y = game.direction.1 as f32;
@@ -561,7 +561,12 @@ fn calculer_luminosite(game: &Game, board: &Board, x: usize, y: usize) -> f32 {
     let direction_longueur = (direction_x * direction_x + direction_y * direction_y).sqrt();
 
     let produit_scalaire = delta_x * direction_x + delta_y * direction_y; // produit scalaire utiliser pour verifier si le joueur est devant ou derrière la tuile
-    let est_devant = produit_scalaire >= distance * direction_longueur * 0.7071; // limite la vision a 90 degrés devant le joueur
+    //let est_devant = produit_scalaire >= distance * direction_longueur * 0.7071; // limite la vision a 90 degrés devant le joueur
+
+    // M11 : l'angle vient des paramètres 90° par défaut 45° de chaque côté
+    let demi_angle = game.settings.beam_angle / 2.0;
+    let limite_angle = demi_angle.to_radians().cos();
+    let est_devant = produit_scalaire >= distance * direction_longueur * limite_angle;
 
     let mut obstacle = false;
 

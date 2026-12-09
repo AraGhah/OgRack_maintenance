@@ -8,6 +8,7 @@ mod message;
 mod renderer;
 mod server;
 mod world;
+mod settings;
 use crate::board::Board;
 use crate::game::GameState;
 use crate::game::GameState::Playing;
@@ -87,7 +88,7 @@ async fn main() {
                 intro_music,
                 PlaySoundParams {
                     looped: true,
-                    volume: 1.0,
+                    volume: game.settings.music_volume,
                 },
             );
         }
@@ -123,7 +124,7 @@ async fn main() {
                         music,
                         PlaySoundParams {
                             looped: true,
-                            volume: 1.0,
+                            volume: game.settings.music_volume,
                         },
                     );
                     game_music_playing = true;
@@ -220,7 +221,7 @@ async fn main() {
                     music,
                     PlaySoundParams {
                         looped: true,
-                        volume: 1.0,
+                        volume: game.settings.music_volume,
                     },
                 );
             }
@@ -233,7 +234,7 @@ async fn main() {
         // Gerer le grognement lorsque le son est charge.
         match &assets.zombie_groaning_sound {
             Some(zombie_sound) => {
-                let volume = zombie_volume(&game);
+                let volume = zombie_volume(&game)* game.settings.effects_volume; // M11
 
                 if current_state == Playing && game.etat_manche == 0 && volume > 0.0 {
                     if !zombie_sound_playing {
@@ -519,7 +520,7 @@ fn moving_sound_effects(
                         sound,
                         PlaySoundParams {
                             looped: true,
-                            volume: 1.0,
+                            volume: game.settings.effects_volume,
                         },
                     );
                 }
@@ -629,7 +630,7 @@ fn jouer_bips_radar(game: &mut Game, assets: &Assets) {
                 son,
                 PlaySoundParams {
                     looped: false,
-                    volume: 1.0,
+                    volume: game.settings.effects_volume,
                 },
             );
             zombie.1 = true;

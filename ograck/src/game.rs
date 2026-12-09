@@ -7,6 +7,7 @@ use crate::board::Board;
 use crate::client::Client;
 use crate::server::Server;
 use crate::world::World;
+use crate::settings::Settings;
 
 pub mod states;
 
@@ -53,10 +54,11 @@ pub enum MovementSpeed {
 }
 
 impl MovementSpeed {
-    pub fn tiles_per_second(self) -> f32 {
+    // M11 : les vitesses viennent des paramètres de la partie
+    pub fn tiles_per_second(self, settings: &Settings) -> f32 {
         match self {
-            Self::Slow => 6.0,
-            Self::Fast => 10.0,
+            Self::Slow => settings.zombie_speed,
+            Self::Fast => settings.human_speed,
         }
     }
 }
@@ -93,6 +95,8 @@ pub struct Game {
     pub input_ip: String,
     // M1 : message d'erreur si l'adresse IP saisie est invalide
     pub ip_error: Option<String>,
+    // M11 : paramètres de la partie (vitesses, volumes, lampe, points)
+    pub settings: Settings,
     pub host_ip: String,
 
     pub is_zombie: bool,
@@ -210,6 +214,7 @@ impl Game {
             lobby_state_sent: false,
             lobby_state_last_sent: 0.0,
             input_ip: String::from("127.0.0.1"),
+            settings: Settings::default(),
             ip_error: None,
             host_ip: String::new(),
             is_zombie: false,

@@ -220,7 +220,7 @@ pub fn update(game: &mut Game, input: &Input) {
             }
 
             if let Some(target) = game.movement_target {
-                let distance = game.movement_speed.tiles_per_second() * get_frame_time();
+                let distance = game.movement_speed.tiles_per_second(&game.settings) * get_frame_time();
 
                 if advance_toward_tile(&mut game.position, target, distance) {
                     game.position = [target.0 as f32, target.1 as f32];
