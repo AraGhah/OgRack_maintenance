@@ -165,6 +165,9 @@ async fn main() {
                     walking_state = WalkingState::None;
                     zombie_sound_playing = false;
                 }
+                GameState::Customize => {
+                    // A11 
+                }
 
                 GameState::Lobby => {
                     assets.load_lobby().await;

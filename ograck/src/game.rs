@@ -25,6 +25,7 @@ pub const PRESENTATION_SECONDS: f32 = 3.0; // A9 : durée de l'écran de présen
 pub enum GameState {
     Intro,
     HostJoin,
+    Customize, // A11 : écran de personnalisation de l'hôte
     Lobby,
     Playing,
     Disconnected,
@@ -97,6 +98,8 @@ pub struct Game {
     pub ip_error: Option<String>,
     // M11 : paramètres de la partie (vitesses, volumes, lampe, points)
     pub settings: Settings,
+    // A11 : numéro de la ligne sélectionnée pr l'écran de personnalisation 
+    pub customize_focus: usize,
     pub host_ip: String,
 
     pub is_zombie: bool,
@@ -215,6 +218,7 @@ impl Game {
             lobby_state_last_sent: 0.0,
             input_ip: String::from("127.0.0.1"),
             settings: Settings::default(),
+            customize_focus: 0,
             ip_error: None,
             host_ip: String::new(),
             is_zombie: false,
@@ -263,6 +267,7 @@ impl Game {
         match self.state {
             GameState::Intro => states::intro::update(self, input),
             GameState::HostJoin => states::host_join::update(self, input),
+            GameState::Customize => states::customize::update(self, input),
             GameState::Lobby => states::lobby::update(self, input),
             GameState::Playing => states::playing::update(self, input),
             GameState::Disconnected => {}
