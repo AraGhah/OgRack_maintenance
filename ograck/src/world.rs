@@ -415,6 +415,7 @@ fn run(server: Arc<Server>, shutdown: Receiver<()>, settings: Settings) -> io::R
 
                     if game_started && debut_pause.is_none() && !manche_finie {
                         for player_id in players.keys() {
+                            server.send_to_one(player_id, &Message::S2CSettings { settings })?; // M11 : la fiche de l'hôte
                             server.send_to_one(player_id, &Message::S2CStartGame)?;
                         }
                     }

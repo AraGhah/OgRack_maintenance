@@ -95,6 +95,10 @@ pub fn update(game: &mut Game, input: &Input) {
             Ok(Some(Message::S2CPlayerLeft { id })) => {
                 game.lobby_players.remove(&id);
             }
+            // M11 : on remplace notre fiche par celle de l'hôte
+            Ok(Some(Message::S2CSettings { settings })) => {
+                game.settings = settings;
+            }
             Ok(Some(Message::S2CStartGame)) => {
                 game.set_state(GameState::Playing);
                 return;

@@ -1,3 +1,5 @@
+use crate::settings::Settings;
+
 /// Messages échangés entre les clients et le serveur
 pub const MAX_UDP_DATAGRAM_SIZE: usize = 65_507;
 
@@ -56,6 +58,10 @@ pub enum Message {
     },
     S2CStartGame,
     S2CZombify, // zombification du joueur
+
+    S2CSettings {
+        settings: Settings,
+    }, // paramètres de la partie choisis par l'hôte M11/A11
 
     S2CPlayerLeft {
         id: String,
@@ -161,6 +167,18 @@ impl Message {
                 is_host,
             } => format!("*LOBBY|{}|{}|{}", id, is_ready, is_host).into_bytes(),
             Message::S2CStartGame => "GAME".to_string().into_bytes(),
+            Message::S2CSettings { settings } => format!(
+                "SETTINGS|{}|{}|{}|{}|{}|{}|{}|{}",
+                settings.zombie_speed,
+                settings.human_speed,
+                settings.initial_zombie_delay_secs,
+                settings.music_volume,
+                settings.effects_volume,
+                settings.beam_length,
+                settings.beam_angle,
+                settings.points_to_win
+            )
+            .into_bytes(),
             Message::S2CZombify => "ZOMB".to_string().into_bytes(),
             Message::S2CPlayerLeft { id } => format!("*LEFT|{}", id).into_bytes(),
             Message::NETServerAlive => "SERVER_ALIVE".to_string().into_bytes(),
@@ -314,6 +332,19 @@ impl Message {
                 is_host: parts[3].parse().ok()?,
             }),
             "GAME" if parts.len() == 1 => Some(Message::S2CStartGame),
+            "SETTINGS" if parts.len() == 9 => Some(Message::S2CSettings {
+                settings: Settings {
+                    zombie_speed: parts[1].parse().ok()?,
+                    human_speed: parts[2].parse().ok()?,
+                    initial_zombie_delay_secs: parts[3].parse().ok()?,
+                    music_volume: parts[4].parse().ok()?,
+                    effects_volume: parts[5].parse().ok()?,
+                    beam_length: parts[6].parse().ok()?,
+                    beam_angle: parts[7].parse().ok()?,
+                    points_to_win: parts[8].parse().ok()?,
+                },
+            }),
+            
             "ZOMB" if parts.len() == 1 => Some(Message::S2CZombify),
             "*LEFT" if parts.len() == 2 => Some(Message::S2CPlayerLeft {
                 id: parts[1].to_string(),
