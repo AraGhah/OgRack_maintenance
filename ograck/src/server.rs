@@ -287,7 +287,7 @@ fn run(
                                 io::Error::new(io::ErrorKind::BrokenPipe, error)
                             })?;
                         }
-                        Message::C2SPosition { ref id, .. }
+                        Message::C2SPosition { ref id, .. } | Message::C2SStun { ref id, .. }
                             if clients
                                 .get(id)
                                 .is_some_and(|client| client.address == address) =>

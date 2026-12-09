@@ -2,6 +2,7 @@ use super::super::{Game, GameState, Input};
 use crate::board::Board;
 use crate::game::{GlitchKind, MovementSpeed, build_leaderboard, tirer_delai_glitch};
 use crate::message::Message;
+use crate::renderer::calculer_luminosite;
 use macroquad::time::{get_frame_time, get_time};
 
 const OBSTACLES_RETRY_SECONDS: f64 = 0.5;
@@ -69,6 +70,7 @@ pub fn update(game: &mut Game, input: &Input) {
                         game.last_sent_zombie_state = Some(false);
                         game.batterie = 100.0;
                         game.endurance = 100.0; // E6
+                        game.stun_until = 0.0; // E8
                     }
                     game.etat_manche = etat;
                     game.partie_gagnee = gagnant;
@@ -144,6 +146,13 @@ pub fn update(game: &mut Game, input: &Input) {
                         }
                     }
                 }
+
+                Ok(Some(Message::S2CStun { manche })) => {
+                    if game.is_zombie && manche == game.numero_manche {
+                        game.stun_until = get_time() + 5.0;
+                    }
+                }
+
                 Ok(Some(Message::S2CZombify)) => {
                     game.radar_debut = None;
                     game.radar_zombies.clear();
@@ -201,14 +210,44 @@ pub fn update(game: &mut Game, input: &Input) {
         }
 
         if let Some(board) = &game.board {
+            if input.stun
+                && game.batterie >= 90.0
+                && game.est_lampe_active()
+                && game.etat_manche == 0
+                && game.initial_position_received
+            {
+                for (id, &(x, y)) in &game.other_players {
+                    if game.other_player_zombie_states.get(id) == Some(&true)
+                        && calculer_luminosite(game, board, x, y) > 0.0
+                    {
+                        let message = Message::C2SStun {
+                            id: game.my_id.clone(),
+                            cible: id.clone(),
+                            manche: game.numero_manche,
+                        };
+
+                        match client.send(&message) {
+                            Ok(()) => game.batterie -= 90.0,
+                            Err(error) => {
+                                eprintln!("Échec d'envoi du stun : {error}");
+                            }
+                        }
+
+                        break;
+                    }
+                }
+            }
             if !game.is_zombie {
                 game.batterie =
-                    (game.batterie - get_frame_time() * (100.0 / 60.0)).clamp(0.0, 100.0);
+                    (game.batterie - get_frame_time() * (100.0 / 180.0)).clamp(0.0, 100.0);
             }
             if game.etat_manche != 0 {
                 return;
             }
             if game.board.is_none() || !game.initial_position_received {
+                return;
+            }
+            if game.is_zombie && get_time() < game.stun_until {
                 return;
             }
             if game.movement_target.is_none() {
