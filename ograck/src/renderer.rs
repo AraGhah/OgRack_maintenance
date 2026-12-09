@@ -78,7 +78,26 @@ pub fn draw(game: &Game, assets: &Assets) {
         GameState::Disconnected => {
             draw_disconnected(assets);
         }
+        
     }
+    // A3 : le popup affiche sur n'import quel écran 
+    if game.quit_popup {
+        draw_quit_popup(assets);
+    }
+}
+
+
+/// Dessine le popup de confirmation pour quitter (A3)
+fn draw_quit_popup(assets: &Assets) {
+    // fond noir transparent par-dessus tout l'écran
+    draw_rectangle(0.0, 0.0, screen_width(), screen_height(), Color::new(0.0, 0.0, 0.0, 0.7));
+
+    let x = screen_width() / 2.0 - 350.0;
+    let y = screen_height() / 2.0 - 80.0;
+    draw_rounded_filled_rectangle(x, y, 700.0, 160.0, 12.0, DARKGRAY);
+
+    draw_text_with_outline("VOULEZ-VOUS VRAIMENT QUITTER ?", x + 40.0, y + 60.0, &assets.comic_font, 26, WHITE);
+    draw_text_with_outline("ENTER : quitter      ESC : annuler", x + 120.0, y + 120.0, &assets.comic_font, 20, ORANGE);
 }
 
 ///Dessine la scene de connection perdue

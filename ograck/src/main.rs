@@ -124,9 +124,20 @@ async fn main() {
             next_frame().await;
             continue;
         }
-        let input = lire_entrees(&mut gilrs_state, &mut backspace_state);
-        if input.escape {
-            break;
+        let mut input = lire_entrees(&mut gilrs_state, &mut backspace_state);
+        
+        // A3 : ESCAPE ouvre un popup de confirmation au lieu de quitter directement
+        if game.quit_popup {
+            if input.enter {
+                break; // ENTER --> le joueur confirme --> on quitte
+            }
+            if input.escape {
+                game.quit_popup = false; // ESCAPE --> le joueur annule
+            }
+            input = Input::default(); // le jeu ne reçoit pas les touches pendant le popup
+        } else if input.escape {
+            game.quit_popup = true;
+            input = Input::default();
         }
 
         //memoriser la position avant son changement
