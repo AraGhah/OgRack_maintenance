@@ -641,12 +641,10 @@ fn jouer_bips_radar(game: &mut Game, assets: &Assets) {
 
 #[cfg(test)]
 mod tests {
-    use crate::game::WalkingState::{Human, Zombie};
-
-use super::*;
+    use super::*;
     //1er test si l'humain se deplace tache A12
     #[test]
-    fn A12_test_moving_player() {
+    fn a12_test_moving_player() {
         let humain = determine_walking_state(Playing, true, false);
         let zombie = determine_walking_state(Playing, true, true);
         let immobile = determine_walking_state(Playing, false, false);
@@ -658,7 +656,7 @@ use super::*;
 
     //2eme test unitaire si le volume diminue avec la distance tache A7
     #[test]
-    fn test_volume_decreases_with_distance() {
+    fn a7_test_volume_decreases_with_distance() {
         let volume_proche = volume_according_to_distance(2.0);
         let volume_loin = volume_according_to_distance(10.0);
 
@@ -666,7 +664,18 @@ use super::*;
         assert_eq!(volume_proche, 0.5);
         assert_eq!(volume_loin, 0.1);
     }
+    //3eme test unitaire pour les position M6
+    #[test]
+    fn m6_test_initial_position() {
+        let mut board = Board::new();
+        board.tuiles.fill(5);
 
+        let first = board.initial_position(&[]).unwrap();
+        let second = board.initial_position(&[first]).unwrap();
+
+        assert_eq!(first, (7, 5));
+        assert_eq!(second, (61, 40));
+    }
     // simule une image, donc appelle should_erase_now avec la memoire donnee
     fn simuler_image(state: &mut BackspaceHoldState, is_down: bool, now: f64) -> bool {
         should_erase_now(is_down, now, &mut state.press_start, &mut state.last_repeat)
@@ -695,15 +704,5 @@ use super::*;
     fn a4_croix_au_repos() {
         let directions = dpad_axes_to_directions(0.44, 0.44);
         assert_eq!(directions, (false, false, false, false));
-    }
-    //3eme test unitaire pour les position M6
-    #[test]
-    fn test_initial_position() {
-        let board = Board::new();
-        let first = board.initial_position(&[]).unwrap();
-        let second = board.initial_position(&[first]).unwrap();
-
-        assert_eq!(first, (0, 5));
-        assert_eq!(second, (50, 40));
     }
 }

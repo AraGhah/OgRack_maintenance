@@ -468,6 +468,8 @@ mod tests {
     #[test]
     fn d5_demande_id_automatique_retiree() {
         assert!(Message::deserialize(b"GID").is_none());
+    }
+}
 mod tests_m2 {
     use super::*;
 
