@@ -2,9 +2,14 @@ use super::super::{Game, GameState, Input};
 use crate::board::Board;
 use crate::game::{GlitchKind, MovementSpeed, build_leaderboard, tirer_delai_glitch};
 use crate::message::Message;
+use crate::renderer::calculer_luminosite;
 use macroquad::time::{get_frame_time, get_time};
 
 const OBSTACLES_RETRY_SECONDS: f64 = 0.5;
+const FRENZY_SECONDS: f64 = 10.0; // E4 : durée de la frénésie
+const SPRINT_MULTIPLIER: f32 = 1.5; // E6 
+const ENDURANCE_DRAIN: f32 = 25.0; // E6 : perte par seconde en sprintant 
+const ENDURANCE_REGEN: f32 = 10.0; // E6 : gain par seconde au repos 
 use std::time::Instant;
 
 /// Gère les interactions de la scène d'action
@@ -64,6 +69,8 @@ pub fn update(game: &mut Game, input: &Input) {
                         game.last_sent_position = None;
                         game.last_sent_zombie_state = Some(false);
                         game.batterie = 100.0;
+                        game.endurance = 100.0; // E6
+                        game.stun_until = 0.0; // E8
                     }
                     game.etat_manche = etat;
                     game.partie_gagnee = gagnant;
@@ -79,18 +86,30 @@ pub fn update(game: &mut Game, input: &Input) {
                     }
                 }
 
-                Ok(Some(Message::S2CObstacles { obstacles })) => {
-                    if game.board.is_none() {
-                        game.board = Board::from(obstacles);
+                Ok(Some(Message::S2CObstacles { partie, obstacles })) => {
+                    if game.board.is_none() && partie < 3 {
+                        game.obstacles_parts[partie] = Some(obstacles);
 
-                        if game.board.is_none() {
-                            eprintln!("Le plateau reçu est invalide.");
-                            game.obstacles_requested = false;
+                        if let [Some(a), Some(b), Some(c)] = &game.obstacles_parts {
+                            let obstacles = format!("{}{}{}", a, b, c);
+
+                            game.board = Board::from(obstacles);
+
+                            if game.board.is_none() {
+                                eprintln!("Le plateau reçu est invalide.");
+                                game.obstacles_parts = [None, None, None];
+                                game.obstacles_requested = false;
+                            }
                         }
                     }
                 }
                 Ok(Some(Message::S2CZombieState { id, is_zombie })) => {
                     if id != game.my_id {
+                        // E4 : un humain vient d'être attrapé, les zombies accélèrent 10 secondes
+                        let deja_zombie = game.other_player_zombie_states.get(&id) == Some(&true);
+                        if is_zombie && !deja_zombie && game.is_zombie {
+                            game.frenzy_until = get_time() + FRENZY_SECONDS;
+                        }
                         game.other_player_zombie_states.insert(id, is_zombie);
                     }
                 }
@@ -127,6 +146,13 @@ pub fn update(game: &mut Game, input: &Input) {
                         }
                     }
                 }
+
+                Ok(Some(Message::S2CStun { manche })) => {
+                    if game.is_zombie && manche == game.numero_manche {
+                        game.stun_until = get_time() + 5.0;
+                    }
+                }
+
                 Ok(Some(Message::S2CZombify)) => {
                     game.radar_debut = None;
                     game.radar_zombies.clear();
@@ -184,14 +210,47 @@ pub fn update(game: &mut Game, input: &Input) {
         }
 
         if let Some(board) = &game.board {
+            if input.stun
+                && game.batterie >= 90.0
+                && game.est_lampe_active()
+                && game.etat_manche == 0
+                && game.initial_position_received
+            {
+                for (id, &(x, y)) in &game.other_players {
+                    if game.other_player_zombie_states.get(id) == Some(&true)
+                        && calculer_luminosite(game, board, x, y) > 0.0
+                    {
+                        let message = Message::C2SStun {
+                            id: game.my_id.clone(),
+                            cible: id.clone(),
+                            manche: game.numero_manche,
+                        };
+
+                        match client.send(&message) {
+                            Ok(()) => {
+                                if let Some(batterie) = batterie_apres_stun(game.batterie) {
+                                    game.batterie = batterie;
+                                }
+                            }
+                            Err(error) => {
+                                eprintln!("Échec d'envoi du stun : {error}");
+                            }
+                        }
+
+                        break;
+                    }
+                }
+            }
             if !game.is_zombie {
-                game.batterie =
-                    (game.batterie - get_frame_time() * (100.0 / 60.0)).clamp(0.0, 100.0);
+                game.batterie = drainer_batterie(game.batterie, get_frame_time());
             }
             if game.etat_manche != 0 {
                 return;
             }
             if game.board.is_none() || !game.initial_position_received {
+                return;
+            }
+            if game.is_zombie && get_time() < game.stun_until {
                 return;
             }
             if game.movement_target.is_none() {
@@ -218,9 +277,22 @@ pub fn update(game: &mut Game, input: &Input) {
                     }
                 }
             }
-
+            // E6 : l'endurance remonte doucement quand on ne sprinte pas
+            if !input.sprint {
+                game.endurance = (game.endurance + ENDURANCE_REGEN * get_frame_time()).min(100.0);
+            }
             if let Some(target) = game.movement_target {
-                let distance = game.movement_speed.tiles_per_second(&game.settings) * get_frame_time();
+                let mut vitesse = game.movement_speed.tiles_per_second(&game.settings);
+                // E4 : un zombie va 2.5 fois plus vite
+                if game.is_zombie && get_time() < game.frenzy_until {
+                    vitesse *= 2.5;
+                }
+                // E6 : un humain qui sprint va plus vite et utilise son endurance
+                if input.sprint && !game.is_zombie && game.endurance > 0.0 {
+                    vitesse *= SPRINT_MULTIPLIER;
+                    game.endurance = (game.endurance - ENDURANCE_DRAIN * get_frame_time()).max(0.0);
+                }
+                let distance = vitesse * get_frame_time();
 
                 if advance_toward_tile(&mut game.position, target, distance) {
                     game.position = [target.0 as f32, target.1 as f32];
@@ -251,6 +323,18 @@ pub fn update(game: &mut Game, input: &Input) {
     // les minuteurs des glitches avancent seulement pour un humain en jeu
     if game.board.is_some() && !game.is_zombie {
         avancer_glitch(game, get_frame_time());
+    }
+}
+
+fn drainer_batterie(batterie: f32, dt: f32) -> f32 {
+    (batterie - dt * (100.0 / 180.0)).clamp(0.0, 100.0)
+}
+
+fn batterie_apres_stun(batterie: f32) -> Option<f32> {
+    if batterie >= 90.0 {
+        Some(batterie - 90.0)
+    } else {
+        None
     }
 }
 
@@ -354,4 +438,27 @@ fn advance_toward_tile(position: &mut [f32; 2], target: (usize, usize), distance
 /// au cas où un paquet UDP aurait été perdu.
 fn should_request_obstacles(board_received: bool, now: f64, last_requested: f64) -> bool {
     !board_received && now - last_requested >= OBSTACLES_RETRY_SECONDS
+}
+
+#[cfg(test)]
+mod tests_e7 {
+    use super::*;
+
+    #[test]
+    fn e7_drainage_batterie() {
+        assert!((drainer_batterie(100.0, 90.0) - 50.0).abs() < 0.001); // le abs a été rechercher sur internet
+        assert_eq!(drainer_batterie(100.0, 180.0), 0.0);
+        assert_eq!(drainer_batterie(0.0, 1.0), 0.0);
+    }
+}
+
+#[cfg(test)]
+mod tests_e8 {
+    use super::*;
+
+    #[test]
+    fn e8_consommation_stun() {
+        assert_eq!(batterie_apres_stun(89.0), None);
+        assert_eq!(batterie_apres_stun(100.0), Some(10.0));
+    }
 }

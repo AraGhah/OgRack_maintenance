@@ -15,7 +15,7 @@ pub enum Message {
         id: String,
     }, // demande de réservation d'un identifiant choisi
     NETIDTaken,            // identifiant déjà utilisé
-    NETServerFull,         // partie complète (M12)
+    NETServerFull,         // partie complète
     NETGameAlreadyStarted, // partie deja commencee (C11)
 
     // C2S = du client vers le serveur, S2C = du serveur vers le client
@@ -40,6 +40,7 @@ pub enum Message {
         id: String,
     },
     S2CObstacles {
+        partie: usize,
         obstacles: String,
     }, // obstacles
     S2CPosition {
@@ -101,6 +102,15 @@ pub enum Message {
         position: Option<(usize, usize)>,
         version: usize,
     },
+    C2SStun {
+        id: String,
+        cible: String,
+        manche: usize,
+    },
+
+    S2CStun {
+        manche: usize,
+    },
 }
 impl Message {
     // Sérialisation ultra-simple en texte pour éviter les dépendances lourdes (Serde)
@@ -156,7 +166,9 @@ impl Message {
                 is_host,
             } => format!("LOBBY|{}|{}|{}", id, is_ready, is_host).into_bytes(),
             Message::C2SStartGame { id } => format!("START|{}", id).into_bytes(),
-            Message::S2CObstacles { obstacles } => format!("ROBS|{}", obstacles).into_bytes(),
+            Message::S2CObstacles { partie, obstacles } => {
+                format!("ROBS|{}|{}", partie, obstacles).into_bytes()
+            }
             Message::S2CPosition { id, x, y } => format!("*POS|{}|{}|{}", id, x, y).into_bytes(),
             Message::S2CZombieState { id, is_zombie } => {
                 format!("*ZSTA|{}|{}", id, is_zombie).into_bytes()
@@ -211,6 +223,12 @@ impl Message {
                 Some((x, y)) => format!("ANTIDOTE|{}|{}|{}", version, x, y).into_bytes(),
                 None => format!("ANTIDOTE|{}", version).into_bytes(),
             },
+
+            Message::C2SStun { id, cible, manche } => {
+                format!("STUN|{}|{}|{}", id, cible, manche).into_bytes()
+            }
+
+            Message::S2CStun { manche } => format!("*STUN|{}", manche).into_bytes(),
         }
     }
 
@@ -311,9 +329,11 @@ impl Message {
                 let id = parts[1].to_string();
                 Some(Message::C2SObstacles { id })
             }
-            "ROBS" if parts.len() == 2 => {
-                let obstacles = parts[1].to_string();
-                Some(Message::S2CObstacles { obstacles })
+            "ROBS" if parts.len() == 3 => {
+                let partie = parts[1].parse().ok()?;
+                let obstacles = parts[2].to_string();
+
+                Some(Message::S2CObstacles { partie, obstacles })
             }
             "*POS" if parts.len() == 4 => {
                 let id = parts[1].to_string();
@@ -400,6 +420,15 @@ impl Message {
                     version,
                 })
             }
+            "STUN" if parts.len() == 4 => Some(Message::C2SStun {
+                id: parts[1].to_string(),
+                cible: parts[2].to_string(),
+                manche: parts[3].parse().ok()?,
+            }),
+
+            "*STUN" if parts.len() == 2 => Some(Message::S2CStun {
+                manche: parts[1].parse().ok()?,
+            }),
             _ => None,
         }
     }
@@ -460,4 +489,30 @@ pub fn is_valid_player_id(id: &str) -> bool {
 /// Vérifie si deux identifiants de joueurs sont équivalents sans tenir compte des majuscules et des minuscules
 pub fn player_ids_equivalent(a: &str, b: &str) -> bool {
     a.to_lowercase() == b.to_lowercase()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// D5 : l'ancienne demande d'identifiant automatique plus reconnue
+    #[test]
+    fn d5_demande_id_automatique_retiree() {
+        assert!(Message::deserialize(b"GID").is_none());
+    }
+}
+
+#[cfg(test)]
+mod tests_m2 {
+    use super::*;
+
+    #[test]
+    fn m2_taille_paquet() {
+        let message = Message::S2CObstacles {
+            partie: 0,
+            obstacles: "0".repeat(1200),
+        };
+
+        assert!(message.serialize().len() < 1400);
+    }
 }

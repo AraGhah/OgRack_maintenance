@@ -95,6 +95,7 @@ fn draw_intro(game: &Game, assets: &Assets) {
         draw_presentation(game, assets);
         return;
     }
+
     let background = match &assets.intro_background {
         Some(background) => background,
         None => return,
@@ -298,12 +299,8 @@ fn draw_host_join(game: &Game, assets: &Assets) {
         HostJoinFocus::Join => (DARKGRAY, LIGHTGRAY, DARKGRAY, DARKGRAY, ORANGE),
     };
 
-    let id_label = "Choisissez votre identifiant";
-    let id_label_dims = measure_text(id_label, Some(&assets.comic_font), 15, 1.0);
-
-    draw_text_with_outline(
-        id_label,
-        (screen_width() - id_label_dims.width) / 2.0,
+    draw_centered_text(
+        "Choisissez votre identifiant",
         screen_height() / 2.0 - 40.0,
         &assets.comic_font,
         15,
@@ -317,9 +314,10 @@ fn draw_host_join(game: &Game, assets: &Assets) {
     };
 
     let identifier_dims = measure_text(&identifier, Some(&assets.comic_font), 25, 1.0);
+    let identifier_x = (screen_width() - identifier_dims.width) / 2.0;
 
     draw_rounded_filled_rectangle(
-        (screen_width() - identifier_dims.width) / 2.0 - 10.0,
+        identifier_x - 10.0,
         screen_height() / 2.0 - 32.0,
         identifier_dims.width + 20.0,
         42.0,
@@ -329,7 +327,7 @@ fn draw_host_join(game: &Game, assets: &Assets) {
 
     draw_text_with_outline(
         &identifier,
-        (screen_width() - identifier_dims.width) / 2.0,
+        identifier_x,
         screen_height() / 2.0,
         &assets.comic_font,
         25,
@@ -337,11 +335,8 @@ fn draw_host_join(game: &Game, assets: &Assets) {
     );
 
     if let Some(error) = &game.connection_error {
-        let error_dims = measure_text(error, Some(&assets.comic_font), 18, 1.0);
-
-        draw_text_with_outline(
+        draw_centered_text(
             error,
-            (screen_width() - error_dims.width) / 2.0,
             screen_height() / 4.0 + 40.0,
             &assets.comic_font,
             18,
@@ -367,16 +362,8 @@ fn draw_host_join(game: &Game, assets: &Assets) {
         colors.4,
     );
 
-    let guide_dims = measure_text(
+    draw_centered_text(
         "TAB : suivant   ENTER : sélectionner",
-        Some(&assets.comic_font),
-        16,
-        1.0,
-    );
-
-    draw_text_with_outline(
-        "TAB : suivant   ENTER : sélectionner",
-        (screen_width() - guide_dims.width) / 2.0,
         screen_height() - 40.0,
         &assets.comic_font,
         16,
@@ -431,6 +418,20 @@ fn draw_text_with_outline(
     );
 }
 
+/// Dessine un texte centré horizontalement
+fn draw_centered_text(
+    text: &str,
+    y: f32,
+    font: &macroquad::text::Font,
+    font_size: u16,
+    color: Color,
+) {
+    let dims = measure_text(text, Some(font), font_size, 1.0);
+    let x = (screen_width() - dims.width) / 2.0;
+
+    draw_text_with_outline(text, x, y, font, font_size, color);
+}
+
 /// Dessine une image d'arrière-plan
 fn draw_cover_background(texture: &macroquad::texture::Texture2D) {
     let scale = (screen_width() / texture.width()).max(screen_height() / texture.height());
@@ -466,7 +467,6 @@ fn draw_lobby(game: &Game, assets: &Assets) {
     };
 
     let address_label_dims = measure_text(address_label, Some(&assets.comic_font), 15, 1.0);
-    let ip_dims = measure_text("255.255.255.255", Some(&assets.comic_font), 25, 1.0);
 
     draw_text_with_outline(
         address_label,
@@ -481,6 +481,7 @@ fn draw_lobby(game: &Game, assets: &Assets) {
         // M1 : cadre rouge si l'adresse IP est invalide
         let color_champ = if game.ip_error.is_some() { RED } else { ORANGE };
 
+        let ip_dims = measure_text("255.255.255.255", Some(&assets.comic_font), 25, 1.0);
         draw_rounded_filled_rectangle(
             80.0 - 10.0,
             screen_height() / 6.0 - 25.0,
@@ -501,7 +502,6 @@ fn draw_lobby(game: &Game, assets: &Assets) {
                 RED,
             );
         }
-
 
         let text_dims = measure_text(&game.input_ip, Some(&assets.comic_font), 25, 1.0);
         let alpha = (get_time() * 4.0).sin() as f32 * 0.5 + 0.5;
@@ -610,7 +610,10 @@ fn draw_lobby(game: &Game, assets: &Assets) {
     }
 }
 
-fn calculer_luminosite(game: &Game, board: &Board, x: usize, y: usize) -> f32 {
+pub fn calculer_luminosite(game: &Game, board: &Board, x: usize, y: usize) -> f32 {
+    if game.is_zombie {
+        return 1.0;
+    }
     let delta_x = x as f32 - game.position[0].round();
     let delta_y = y as f32 - game.position[1].round();
     let distance = (delta_x * delta_x + delta_y * delta_y).sqrt(); // code du prof
@@ -631,7 +634,7 @@ fn calculer_luminosite(game: &Game, board: &Board, x: usize, y: usize) -> f32 {
 
     let mut obstacle = false;
 
-    if !game.is_zombie && est_devant && distance <= portee {
+    if est_devant && distance <= portee {
         // eu recours a l'IA pour cette partie
         let etapes = (distance * 4.0).ceil() as usize;
 
@@ -683,6 +686,8 @@ fn calculer_facteur_glitch(kind: Option<GlitchKind>, remaining: f32, duration: f
 
 /// Dessine la scène d'action
 fn draw_playing(game: &Game, assets: &Assets) {
+    let tile_size = crate::game::TILE_SIZE as f32;
+
     if let (Some(tiles), Some(human), Some(zombie)) = (&assets.tiles, &assets.human, &assets.zombie)
     {
         if let Some(board) = &game.board {
@@ -714,8 +719,8 @@ fn draw_playing(game: &Game, assets: &Assets) {
 
                 if luminosite > 0.0 {
                     draw_circle(
-                        x as f32 * crate::game::TILE_SIZE as f32 + 8.0,
-                        y as f32 * crate::game::TILE_SIZE as f32 + 8.0,
+                        x as f32 * tile_size + 8.0,
+                        y as f32 * tile_size + 8.0,
                         6.0,
                         Color::new(luminosite, 0.0, luminosite, 1.0),
                     );
@@ -736,7 +741,7 @@ fn draw_playing(game: &Game, assets: &Assets) {
                     continue;
                 }
 
-                let taille = crate::game::TILE_SIZE as f32;
+                let taille = tile_size;
 
                 let position_x = *x as f32 * taille;
                 let position_y = *y as f32 * taille;
@@ -769,18 +774,11 @@ fn draw_playing(game: &Game, assets: &Assets) {
             if board.is_empty_tile(player_tile.0, player_tile.1) {
                 let texture = if game.is_zombie { zombie } else { human };
 
-                draw_texture_ex(
+                draw_tile(
                     texture,
                     (player_tile.0 * crate::game::TILE_SIZE) as f32,
                     (player_tile.1 * crate::game::TILE_SIZE) as f32,
                     WHITE,
-                    DrawTextureParams {
-                        dest_size: Some(vec2(
-                            crate::game::TILE_SIZE as f32,
-                            crate::game::TILE_SIZE as f32,
-                        )),
-                        ..Default::default()
-                    },
                 );
                 // Etiquette du joueur local et toujours en pleine couleur
                 let label = player_label(&game.my_id, player_tile, game.is_zombie, 1.0, assets);
@@ -808,19 +806,13 @@ fn draw_playing(game: &Game, assets: &Assets) {
                     human
                 };
 
-                draw_texture_ex(
+                draw_tile(
                     texture,
-                    *x as f32 * crate::game::TILE_SIZE as f32,
-                    *y as f32 * crate::game::TILE_SIZE as f32,
+                    *x as f32 * tile_size,
+                    *y as f32 * tile_size,
                     Color::new(luminosite, luminosite, luminosite, 1.0),
-                    DrawTextureParams {
-                        dest_size: Some(vec2(
-                            crate::game::TILE_SIZE as f32,
-                            crate::game::TILE_SIZE as f32,
-                        )),
-                        ..Default::default()
-                    },
                 );
+
                 // Etiquette de ce joueur est aussi visible que son sprite
                 let is_zombie = game.other_player_zombie_states.get(id) == Some(&true);
                 labels.push(player_label(id, (*x, *y), is_zombie, luminosite, assets));
@@ -852,6 +844,17 @@ fn draw_playing(game: &Game, assets: &Assets) {
             20,
             couleur,
         );
+    }
+
+    // E6 : barre d'endurance en bas à droite (ATH)
+    if !game.is_zombie {
+        let largeur = 150.0;
+        let x = screen_width() - largeur - 20.0;
+        let y = screen_height() - 30.0;
+
+        draw_text_with_outline("Endurance", x, y - 6.0, &assets.comic_font, 16, WHITE);
+        draw_rectangle(x, y, largeur, 12.0, DARKGRAY);
+        draw_rectangle(x, y, largeur * game.endurance / 100.0, 12.0, SKYBLUE);
     }
 }
 
@@ -889,6 +892,20 @@ fn dessiner_balayage_radar(game: &Game) {
         }
     }
 } //se termine ici
+fn draw_tile(texture: &macroquad::texture::Texture2D, x: f32, y: f32, color: Color) {
+    let tile_size = crate::game::TILE_SIZE as f32;
+
+    draw_texture_ex(
+        texture,
+        x,
+        y,
+        color,
+        DrawTextureParams {
+            dest_size: Some(vec2(tile_size, tile_size)),
+            ..Default::default()
+        },
+    );
+}
 
 /// Etiquette a dessiner au-dessus d'un personnage
 struct PlayerLabel {
@@ -1105,5 +1122,11 @@ mod tests {
         assert_eq!(PROMPT_SEGMENTS.concat(), PROMPT_TEXT);
         // On verifie que le morceau du milieu est bel et bien ENTER
         assert_eq!(PROMPT_SEGMENTS[1], "ENTER");
+    }
+    /// A9 : la présentation est invisible au début et complètement visible au milieu
+    #[test]
+    fn a9_fondu_de_la_presentation() {
+        assert_eq!(presentation_alpha(0.0), 0.0);
+        assert_eq!(presentation_alpha(PRESENTATION_SECONDS / 2.0), 1.0);
     }
 }

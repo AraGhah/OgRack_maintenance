@@ -298,6 +298,23 @@ fn run(server: Arc<Server>, shutdown: Receiver<()>, settings: Settings) -> io::R
                     }
                 }
 
+                Message::C2SStun { id, cible, manche } => {
+                    if game_started
+                        && debut_pause.is_none()
+                        && !manche_finie
+                        && manche == numero_manche
+                    {
+                        let est_humain = players.get(&id).is_some_and(|player| !player.is_zombie)
+                            && !pending_zombifications.contains_key(&id);
+
+                        let est_zombie = players.get(&cible).is_some_and(|player| player.is_zombie);
+
+                        if est_humain && est_zombie {
+                            server.send_to_one(&cible, &Message::S2CStun { manche })?;
+                        }
+                    }
+                }
+
                 Message::C2SZombieState { id, is_zombie } => {
                     if debut_pause.is_none() && !manche_finie {
                         let player = players.entry(id.clone()).or_default();
@@ -423,7 +440,15 @@ fn run(server: Arc<Server>, shutdown: Receiver<()>, settings: Settings) -> io::R
                 Message::C2SObstacles { id } => {
                     let obstacles = board.serialize();
 
-                    server.send_to_one(&id, &Message::S2CObstacles { obstacles })?;
+                    for (partie, morceau) in obstacles.as_bytes().chunks(1200).enumerate() {
+                        server.send_to_one(
+                            &id,
+                            &Message::S2CObstacles {
+                                partie,
+                                obstacles: String::from_utf8_lossy(morceau).to_string(),
+                            },
+                        )?;
+                    }
 
                     for (player_id, player) in &players {
                         match player.position {

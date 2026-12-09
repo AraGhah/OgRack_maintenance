@@ -118,21 +118,6 @@ async fn main() {
                 break;
             }
 
-            if game.get_state() == game::GameState::Playing && !game_music_playing {
-                if let Some(music) = &assets.game_music {
-                    play_sound(
-                        music,
-                        PlaySoundParams {
-                            looped: true,
-                            volume: game.settings.music_volume,
-                        },
-                    );
-                    game_music_playing = true;
-                }
-            } else if game.get_state() != game::GameState::Playing {
-                game_music_playing = false;
-            }
-
             renderer::draw(&game, &assets);
             next_frame().await;
             continue;
@@ -199,6 +184,20 @@ async fn main() {
             if !assets.playing_assets_loaded().await {
                 assets.load_playing_next().await;
             }
+        }
+        if game.get_state() == game::GameState::Playing && !game_music_playing {
+            if let Some(music) = &assets.game_music {
+                play_sound(
+                    music,
+                    PlaySoundParams {
+                        looped: true,
+                        volume: game.settings.music_volume,
+                    },
+                );
+                game_music_playing = true;
+            }
+        } else if game.get_state() != game::GameState::Playing {
+            game_music_playing = false;
         }
 
         if current_state == GameState::Playing && game.etat_manche == 2 && !end_scene_started {
@@ -359,6 +358,8 @@ fn lire_clavier() -> Input {
         escape: is_key_pressed(KeyCode::Escape),
         gamepad_used: false,
         random_name: false,
+        sprint: is_key_down(KeyCode::LeftShift) || is_key_down(KeyCode::RightShift), // E6
+        stun: is_key_pressed(KeyCode::F),
     }
 }
 
@@ -384,6 +385,7 @@ fn lire_manette(state: &mut GamepadState) -> Input {
                     Button::North => input.tab = true,
                     Button::West => input.random_name = true,
                     Button::Start => input.start = true,
+                    Button::LeftTrigger => input.stun = true,
                     _ => {}
                 }
             }
@@ -411,6 +413,7 @@ fn lire_manette(state: &mut GamepadState) -> Input {
         input.down = down;
         input.left = left;
         input.right = right;
+        input.sprint = gamepad.is_pressed(Button::RightTrigger); // E6 : bouton R1
     }
 
     input.gamepad_used = state.used;
@@ -452,6 +455,8 @@ fn combine_inputs(keyboard: Input, gamepad: Input) -> Input {
         escape: keyboard.escape,
         gamepad_used: gamepad.gamepad_used,
         random_name: keyboard.random_name || gamepad.random_name,
+        sprint: keyboard.sprint || gamepad.sprint,
+        stun: keyboard.stun || gamepad.stun,
     }
 }
 

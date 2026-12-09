@@ -69,7 +69,7 @@ pub fn update(game: &mut Game, input: &Input) {
         if game.is_host {
             game.host_ip = crate::client::get_local_ip().expect("Failed to retrieve local IP");
         } else {
-            // C9 : proposer l'adresse de sous-réseau du joueur comme adresse à modifier
+            // C9 : l'adresse de sous-réseau du joueur comme adresse
             game.input_ip = crate::client::get_local_ip()
                 .map(|ip| prefixe_sous_reseau(&ip))
                 .unwrap_or(String::from("127.0.0.1"));
@@ -88,7 +88,7 @@ pub fn update(game: &mut Game, input: &Input) {
     }
 }
 
-/// Renvoie le préfixe de sous-réseau d'une adresse IP C9
+// Renvoie le préfixe de sous-réseau d'une adresse IP C9
 fn prefixe_sous_reseau(ip: &str) -> String {
     match ip.rfind('.') {
         Some(position) => ip[..=position].to_string(),
@@ -107,4 +107,15 @@ fn generer_nom_aleatoire(current_id: &str, rng: &mut impl Rng) -> String {
         }
     }
     name
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// C9 : l'adresse est coupée après le dernier point
+    #[test]
+    fn c9_prefixe_sous_reseau() {
+        assert_eq!(prefixe_sous_reseau("192.168.1.37"), "192.168.1.");
+    }
 }
