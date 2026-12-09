@@ -84,6 +84,8 @@ async fn main() {
     let mut game = Game::new();
     match &assets.intro_music {
         Some(intro_music) => {
+            log::debug!(target: "m11", "[SON] musique d'intro lancée, volume = {}", game.settings.music_volume);
+
             play_sound(
                 intro_music,
                 PlaySoundParams {
@@ -133,6 +135,11 @@ async fn main() {
 
         game.update(&input);
 
+        // M11 : appliquer tout de suite le volume de la musique choisi par l'hôte
+        if let Some(intro_music) = &assets.intro_music {
+            set_sound_volume(intro_music, game.settings.music_volume);
+        }
+
         let current_state = game.get_state();
 
         // Gérer les ressources lorsqu'on change d'écran.
@@ -160,7 +167,7 @@ async fn main() {
                 }
 
                 GameState::Playing => {
-                    assets.uncharge_lobby().await;
+                    log::debug!(target: "m11", "[PARTIE] fiche utilisée : {:?}", game.settings);
                     assets.uncharge_intro_music().await;
                 }
 
@@ -187,6 +194,7 @@ async fn main() {
         }
         if game.get_state() == game::GameState::Playing && !game_music_playing {
             if let Some(music) = &assets.game_music {
+                log::debug!(target: "m11", "[SON] musique de partie lancée, volume = {}", game.settings.music_volume);
                 play_sound(
                     music,
                     PlaySoundParams {
@@ -524,6 +532,7 @@ fn moving_sound_effects(
                 }
 
                 if new_state == WalkingState::Human || new_state == WalkingState::Zombie {
+                    log::debug!(target: "m11", "[SON] bruits de pas lancés, volume = {}", game.settings.effects_volume);
                     play_sound(
                         sound,
                         PlaySoundParams {

@@ -1,5 +1,5 @@
 /// Paramètres de la partie choisis par l'hôte (M11)
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Settings {
     pub zombie_speed: f32,              
     pub human_speed: f32,               

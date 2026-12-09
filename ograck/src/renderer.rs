@@ -662,7 +662,7 @@ pub fn calculer_luminosite(game: &Game, board: &Board, x: usize, y: usize) -> f3
             game.glitch_remaining,
             game.glitch_duration,
         );
-        ((portee - distance) / 7.0).clamp(0.0, 1.0) * facteur
+        ((portee - distance) / (game.settings.beam_length - 1.0)).clamp(0.0, 1.0) * facteur //M11
     } else {
         0.0
     };

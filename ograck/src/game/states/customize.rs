@@ -36,14 +36,19 @@ pub fn update(game: &mut Game, input: &Input) {
         }
     }
 
+    if plus || moins {
+        log::debug!(target: "m11", "[A11] fiche modifiée : {:?}", game.settings);
+    }
+
     // ENTER : on valide les paramètres
     if input.enter {
         game.set_state(GameState::Lobby);
     }
 }
 
-/// Augmente ou diminue une valeur d'un pas
+/// diminue une valeur d'un pas
 fn ajuster(valeur: f32, pas: f32, plus: bool, minimum: f32, maximum: f32) -> f32 {
     let nouvelle_valeur = if plus { valeur + pas } else { valeur - pas };
     nouvelle_valeur.clamp(minimum, maximum)
 }
+
