@@ -35,6 +35,7 @@ impl Assets {
             .unwrap();
 
         let intro_background = load_texture("./assets/runner1.png").await.unwrap();
+        let team_logo = load_texture("./assets/team_logo.png").await.unwrap(); // A9
         Self {
             intro_music: Some(intro_music),
             game_music: None,
@@ -52,7 +53,7 @@ impl Assets {
             end_background: None,
             end_music: None,
             radar_beep: None,
-            team_logo: None,
+            team_logo: Some(team_logo),
         }
     }
 
@@ -156,6 +157,7 @@ impl Assets {
     pub async fn uncharge_intro(&mut self) {
         self.intro_background = None;
         self.frog_font = None;
+        self.team_logo = None;
     }
 
     pub async fn uncharge_host_join(&mut self) {

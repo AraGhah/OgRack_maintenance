@@ -13,7 +13,7 @@ pub enum Message {
         id: String,
     }, // demande de réservation d'un identifiant choisi
     NETIDTaken,            // identifiant déjà utilisé
-    NETServerFull,         // partie complète (M12)
+    NETServerFull,         // partie complète
     NETGameAlreadyStarted, // partie deja commencee (C11)
 
     // C2S = du client vers le serveur, S2C = du serveur vers le client
@@ -461,6 +461,13 @@ pub fn player_ids_equivalent(a: &str, b: &str) -> bool {
 }
 
 #[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// D5 : l'ancienne demande d'identifiant automatique plus reconnue
+    #[test]
+    fn d5_demande_id_automatique_retiree() {
+        assert!(Message::deserialize(b"GID").is_none());
 mod tests_m2 {
     use super::*;
 

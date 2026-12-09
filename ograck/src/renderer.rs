@@ -1057,4 +1057,10 @@ mod tests {
         // On verifie que le morceau du milieu est bel et bien ENTER
         assert_eq!(PROMPT_SEGMENTS[1], "ENTER");
     }
+    /// A9 : la présentation est invisible au début et complètement visible au milieu
+    #[test]
+    fn a9_fondu_de_la_presentation() {
+        assert_eq!(presentation_alpha(0.0), 0.0);
+        assert_eq!(presentation_alpha(PRESENTATION_SECONDS / 2.0), 1.0);
+    }
 }
