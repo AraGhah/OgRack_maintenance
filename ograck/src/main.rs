@@ -509,29 +509,31 @@ fn moving_sound_effects(
 ) {
     let new_state = determine_walking_state(game.get_state(), in_movement, game.is_zombie);
 
-    if new_state != *walking_state {
-        match &assets.human_footsteps_sound {
-            Some(sound) => {
-                if *walking_state == WalkingState::Human || *walking_state == WalkingState::Zombie {
-                    stop_sound(sound);
-                }
-
-                if new_state == WalkingState::Human || new_state == WalkingState::Zombie {
-                    play_sound(
-                        sound,
-                        PlaySoundParams {
-                            looped: true,
-                            volume: 1.0,
-                        },
-                    );
-                }
-            }
-
-            None => {}
-        }
-
-        *walking_state = new_state;
+    if new_state == *walking_state {
+        return;
     }
+
+    let walking_sound = |state| match state {
+        WalkingState::Human => assets.human_footsteps_sound.as_ref(),
+        WalkingState::Zombie => assets.zombie_walking_sound.as_ref(),
+        WalkingState::None => None,
+    };
+
+    if let Some(sound) = walking_sound(*walking_state) {
+        stop_sound(sound);
+    }
+
+    if let Some(sound) = walking_sound(new_state) {
+        play_sound(
+            sound,
+            PlaySoundParams {
+                looped: true,
+                volume: 1.0,
+            },
+        );
+    }
+
+    *walking_state = new_state;
 }
 //calculer le volume du son selon la distance entre le joueur et le zombie
 fn volume_according_to_distance(distance: f32) -> f32 {
@@ -566,23 +568,18 @@ fn find_zombies(game: &Game) -> Vec<Vec2> {
 }
 //conertir sa position en vecteur 2D et calculer le volume du son pour chaque zombie
 fn zombie_volume(game: &Game) -> f32 {
+    let Some(board) = &game.board else {
+        return 0.0;
+    };
+
     let human_pos = Vec2::new(game.position[0], game.position[1]);
-    let mut volume_max = 0.0_f32;
-
-    if let Some(board) = &game.board {
-        for zombie_pos in find_zombies(game) {
-            let volume = if verify_obstacle(board, human_pos, zombie_pos) {
-                0.0
-            } else {
-                calculate_distance(human_pos, zombie_pos)
-            };
-
-            volume_max = volume_max.max(volume);
-        }
-    }
-
-    volume_max
+    find_zombies(game)
+        .into_iter()
+        .filter(|&pos| !verify_obstacle(board, human_pos, pos))
+        .map(|pos| calculate_distance(human_pos, pos))
+        .fold(0.0_f32, |maximum, volume| f32::max(maximum, volume))
 }
+
 //verifier si la ligne entre le joueur et le zombie touche un obstacle
 fn verify_obstacle(board: &Board, human_pos: Vec2, zombie_pos: Vec2) -> bool {
     let direction = zombie_pos - human_pos;
@@ -641,12 +638,19 @@ fn jouer_bips_radar(game: &mut Game, assets: &Assets) {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use crate::game::WalkingState::{Human, Zombie};
+
+use super::*;
     //1er test si l'humain se deplace tache A12
     #[test]
-    fn test_moving_human() {
-        let resultat = determine_walking_state(Playing, true, false);
-        assert_eq!(resultat, WalkingState::Human);
+    fn A12_test_moving_player() {
+        let humain = determine_walking_state(Playing, true, false);
+        let zombie = determine_walking_state(Playing, true, true);
+        let immobile = determine_walking_state(Playing, false, false);
+
+        assert_eq!(humain, WalkingState::Human);
+        assert_eq!(zombie, WalkingState::Zombie);
+        assert_eq!(immobile, WalkingState::None);
     }
 
     //2eme test unitaire si le volume diminue avec la distance tache A7
