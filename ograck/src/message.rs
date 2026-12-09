@@ -13,7 +13,7 @@ pub enum Message {
         id: String,
     }, // demande de réservation d'un identifiant choisi
     NETIDTaken,            // identifiant déjà utilisé
-    NETServerFull,         // partie complète (M12)
+    NETServerFull,         // partie complète
     NETGameAlreadyStarted, // partie deja commencee (C11)
 
     // C2S = du client vers le serveur, S2C = du serveur vers le client
