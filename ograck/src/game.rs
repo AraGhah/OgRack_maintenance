@@ -108,6 +108,7 @@ pub struct Game {
     pub world: Option<World>,
     pub server: Option<Arc<Server>>,
     pub board: Option<Board>,
+    pub obstacles_parts: [Option<String>; 3],
     pub obstacles_requested: bool,
     pub obstacles_last_requested: f64,
 
@@ -156,6 +157,8 @@ pub struct Game {
     pub glitch_kind: Option<GlitchKind>, // glitch en cours ou None
     pub glitch_remaining: f32,           // secondes restantes du glitch en cours
     pub glitch_duration: f32,            // duree totale du glitch en cours
+    pub frenzy_until: f64,               // E4 : fin de la frénésie zombie
+    pub endurance: f32,                  // E6 : endurance du sprint (0 à 100)
 }
 
 // Une ligne du classement de fin de manche
@@ -224,6 +227,7 @@ impl Game {
             world: None,
             server: None,
             board: None,
+            obstacles_parts: [None, None, None],
             obstacles_requested: false,
             obstacles_last_requested: 0.0,
             direction: (0, 0),
@@ -250,6 +254,8 @@ impl Game {
             radar_zombies: Vec::new(),
             antidote: None,
             version_antidote: 0,
+            frenzy_until: 0.0,
+            endurance: 100.0, //  endurance du sprint (0 à 100)
         }
     }
 
@@ -307,6 +313,7 @@ pub struct Input {
     pub gamepad_used: bool,
     // Vrai a l'image ou le bouton Y de la manette demande un autre nom (pour A5)
     pub random_name: bool,
+    pub sprint: bool, // E6 : vrai tant que le joueur humain maintient le bouton de sprint
 }
 #[cfg(test)]
 mod tests {

@@ -38,6 +38,7 @@ pub enum Message {
         id: String,
     },
     S2CObstacles {
+        partie: usize,
         obstacles: String,
     }, // obstacles
     S2CPosition {
@@ -150,7 +151,9 @@ impl Message {
                 is_host,
             } => format!("LOBBY|{}|{}|{}", id, is_ready, is_host).into_bytes(),
             Message::C2SStartGame { id } => format!("START|{}", id).into_bytes(),
-            Message::S2CObstacles { obstacles } => format!("ROBS|{}", obstacles).into_bytes(),
+            Message::S2CObstacles { partie, obstacles } => {
+                format!("ROBS|{}|{}", partie, obstacles).into_bytes()
+            }
             Message::S2CPosition { id, x, y } => format!("*POS|{}|{}|{}", id, x, y).into_bytes(),
             Message::S2CZombieState { id, is_zombie } => {
                 format!("*ZSTA|{}|{}", id, is_zombie).into_bytes()
@@ -293,9 +296,11 @@ impl Message {
                 let id = parts[1].to_string();
                 Some(Message::C2SObstacles { id })
             }
-            "ROBS" if parts.len() == 2 => {
-                let obstacles = parts[1].to_string();
-                Some(Message::S2CObstacles { obstacles })
+            "ROBS" if parts.len() == 3 => {
+                let partie = parts[1].parse().ok()?;
+                let obstacles = parts[2].to_string();
+
+                Some(Message::S2CObstacles { partie, obstacles })
             }
             "*POS" if parts.len() == 4 => {
                 let id = parts[1].to_string();
