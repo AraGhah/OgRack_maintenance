@@ -174,6 +174,7 @@ impl Message {
             } => format!("*LOBBY|{}|{}|{}", id, is_ready, is_host).into_bytes(),
             Message::S2CStartGame => "GAME".to_string().into_bytes(),
             Message::S2CZombify => "ZOMB".to_string().into_bytes(),
+
             Message::S2CPlayerLeft { id } => format!("*LEFT|{}", id).into_bytes(),
             Message::NETServerAlive => "SERVER_ALIVE".to_string().into_bytes(),
             Message::NETServerShutdown => "SERVER_SHUTDOWN".to_string().into_bytes(),
@@ -335,6 +336,7 @@ impl Message {
             }),
             "GAME" if parts.len() == 1 => Some(Message::S2CStartGame),
             "ZOMB" if parts.len() == 1 => Some(Message::S2CZombify),
+
             "*LEFT" if parts.len() == 2 => Some(Message::S2CPlayerLeft {
                 id: parts[1].to_string(),
             }),

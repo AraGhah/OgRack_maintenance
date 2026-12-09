@@ -516,19 +516,10 @@ fn run(server: Arc<Server>, shutdown: Receiver<()>) -> io::Result<()> {
                     *last_sent = Instant::now();
                 }
             }
-            let mut tous_zombies = true;
-
-            for player in players.values() {
-                if !player.is_zombie {
-                    tous_zombies = false;
-                    break;
-                }
-            }
-
+            // C10 : fin de manche lorsqu'il ne reste que des zombies
             if initial_zombie_selected
-                && !players.is_empty()
                 && pending_zombifications.is_empty()
-                && tous_zombies
+                && all_players_are_zombies(&players)
             {
                 scoring.finish_round(numero_manche, &players, &server)?;
 
@@ -767,7 +758,10 @@ fn can_start_game(requester_id: &str, players: &HashMap<String, PlayerState>) ->
             .is_some_and(|player| player.is_host)
         && players.values().all(|player| player.is_ready)
 }
-
+/// Vérifie s'il ne reste que des zombies, ce qui termine la manche (C10)
+fn all_players_are_zombies(players: &HashMap<String, PlayerState>) -> bool {
+    !players.is_empty() && players.values().all(|player| player.is_zombie)
+}
 /// Vérifie s'il faut diffuser un changement de position
 fn position_needs_broadcast(
     previous_position: Option<(usize, usize)>,

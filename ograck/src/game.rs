@@ -13,6 +13,7 @@ pub mod states;
 pub const WINDOW_WIDTH: usize = 1104;
 pub const WINDOW_HEIGHT: usize = 736;
 pub const TILE_SIZE: usize = 16;
+pub const ROUNDS_PER_GAME: usize = 3; // C10 : nombre de manches dans une partie
 pub const SCOREBOARD_DISPLAY_TIME: Duration = Duration::from_secs(5); // durée d'affichage du classement (A6)
 
 pub const DUREE_BALAYAGE_RADAR: f64 = 1.0;
@@ -111,6 +112,8 @@ pub struct Game {
     pub obstacles_parts: [Option<String>; 3],
     pub obstacles_requested: bool,
     pub obstacles_last_requested: f64,
+    pub round: usize,
+    pub game_over: bool,
 
     pub direction: (i32, i32),
     pub batterie: f32,
@@ -231,6 +234,8 @@ impl Game {
             obstacles_parts: [None, None, None],
             obstacles_requested: false,
             obstacles_last_requested: 0.0,
+            round: 1,
+            game_over: false,
             direction: (0, 0),
             batterie: 100.0,
             piles: Vec::new(),

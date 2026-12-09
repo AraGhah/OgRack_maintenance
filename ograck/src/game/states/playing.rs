@@ -160,6 +160,7 @@ pub fn update(game: &mut Game, input: &Input) {
                     game.is_zombie = true;
                     game.last_sent_zombie_state = None;
                 }
+
                 Ok(Some(Message::NETServerShutdown)) => {
                     game.set_state(GameState::Disconnected);
                     return;

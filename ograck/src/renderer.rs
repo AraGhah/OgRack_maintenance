@@ -758,6 +758,15 @@ fn draw_playing(game: &Game, assets: &Assets) {
         }
     }
     draw_scoreboard(game, assets); // A6
+    // C10 : numéro de la manche en cours
+    draw_text_with_outline(
+        &format!("Manche {}", game.numero_manche),
+        20.0,
+        30.0,
+        &assets.comic_font,
+        18,
+        WHITE,
+    );
 
     if !game.is_zombie {
         let texte = format!("Batterie : {:.0}%", game.batterie);
