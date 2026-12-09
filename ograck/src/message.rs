@@ -459,3 +459,18 @@ pub fn is_valid_player_id(id: &str) -> bool {
 pub fn player_ids_equivalent(a: &str, b: &str) -> bool {
     a.to_lowercase() == b.to_lowercase()
 }
+
+#[cfg(test)]
+mod tests_m2 {
+    use super::*;
+
+    #[test]
+    fn m2_taille_paquet() {
+        let message = Message::S2CObstacles {
+            partie: 0,
+            obstacles: "0".repeat(1200),
+        };
+
+        assert!(message.serialize().len() < 1400);
+    }
+}
