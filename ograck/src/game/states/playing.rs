@@ -160,17 +160,6 @@ pub fn update(game: &mut Game, input: &Input) {
                     game.is_zombie = true;
                     game.last_sent_zombie_state = None;
                 }
-                Ok(Some(Message::S2CRoundState { round, game_over })) => {
-                    if round > game.round {
-                        // C10 : nouvelle manche, tout le monde redevient humain
-                        game.round = round;
-                        game.is_zombie = false;
-                        game.movement_speed = MovementSpeed::Fast;
-                        game.last_sent_zombie_state = None;
-                        game.other_player_zombie_states.clear();
-                    }
-                    game.game_over = game_over;
-                }
 
                 Ok(Some(Message::NETServerShutdown)) => {
                     game.set_state(GameState::Disconnected);

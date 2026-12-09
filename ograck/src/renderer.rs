@@ -1,7 +1,5 @@
 use crate::assets::Assets;
-use crate::game::{
-    Game, GameState, HostJoinFocus, PRESENTATION_SECONDS, ROUNDS_PER_GAME, SCOREBOARD_DISPLAY_TIME,
-};
+use crate::game::{Game, GameState, HostJoinFocus, PRESENTATION_SECONDS, SCOREBOARD_DISPLAY_TIME};
 
 use crate::board::Board;
 use crate::game::GlitchKind;
@@ -618,28 +616,6 @@ fn calculer_facteur_glitch(kind: Option<GlitchKind>, remaining: f32, duration: f
             0.525 + 0.325 * (2.0 * std::f32::consts::PI * 12.0 * elapsed).sin()
         }
     }
-    // C10 : numéro de manche et fin de partie
-    draw_text_with_outline(
-        &format!("Manche {} / {}", game.round, ROUNDS_PER_GAME),
-        20.0,
-        30.0,
-        &assets.comic_font,
-        18,
-        WHITE,
-    );
-
-    if game.game_over {
-        let text = "Partie terminée ! Appuyer sur ESCAPE pour quitter";
-        let dims = measure_text(text, Some(&assets.comic_font), 28, 1.0);
-        draw_text_with_outline(
-            text,
-            (screen_width() - dims.width) / 2.0,
-            screen_height() / 2.0,
-            &assets.comic_font,
-            28,
-            ORANGE,
-        );
-    }
 }
 
 /// Dessine la scène d'action
@@ -782,6 +758,15 @@ fn draw_playing(game: &Game, assets: &Assets) {
         }
     }
     draw_scoreboard(game, assets); // A6
+    // C10 : numéro de la manche en cours
+    draw_text_with_outline(
+        &format!("Manche {}", game.numero_manche),
+        20.0,
+        30.0,
+        &assets.comic_font,
+        18,
+        WHITE,
+    );
 
     if !game.is_zombie {
         let texte = format!("Batterie : {:.0}%", game.batterie);
