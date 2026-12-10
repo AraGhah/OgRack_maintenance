@@ -82,6 +82,14 @@ pub fn update(game: &mut Game, input: &Input) {
                             game.initial_position_received = true;
                         }
                     } else {
+                        // M7 : la direction vient du déplacement entre l'ancienne et la nouvelle position
+                        if let Some((ancien_x, ancien_y)) = game.other_players.get(&id) {
+                            let dx = (x as i32 - *ancien_x as i32).signum();
+                            let dy = (y as i32 - *ancien_y as i32).signum();
+                            if (dx, dy) != (0, 0) {
+                                game.other_player_directions.insert(id.clone(), (dx, dy));
+                            }
+                        }
                         game.other_players.insert(id, (x, y));
                     }
                 }

@@ -10,8 +10,9 @@ pub struct Assets {
     pub intro_background: Option<Texture2D>,
     pub host_join_background: Option<Texture2D>,
     pub lobby_background: Option<Texture2D>,
-    pub human: Option<Texture2D>,
-    pub zombie: Option<Texture2D>,
+    //pub human: Option<Texture2D>,
+    //pub zombie: Option<Texture2D>,
+    pub characters: Option<Texture2D>, // M7 : planche avec les 8 directions des personnages
     pub tiles: Option<Texture2D>,
     pub human_footsteps_sound: Option<Sound>,
     pub zombie_groaning_sound: Option<Sound>,
@@ -46,8 +47,9 @@ impl Assets {
             intro_background: Some(intro_background),
             host_join_background: None,
             lobby_background: None,
-            human: None,
-            zombie: None,
+            //human: None,
+            //zombie: None,
+            characters: None,
             tiles: None,
             human_footsteps_sound: None,
             zombie_groaning_sound: None,
@@ -107,10 +109,8 @@ impl Assets {
 
     //Charge une ressource de partie par appel
     pub async fn load_playing_next(&mut self) -> bool {
-        if self.human.is_none() {
-            self.human = Some(load_texture("./assets/human.png").await.unwrap());
-        } else if self.zombie.is_none() {
-            self.zombie = Some(load_texture("./assets/zombie.png").await.unwrap());
+        if self.characters.is_none() {
+            self.characters = Some(load_texture("./assets/humans_and_zombie.png").await.unwrap());
         } else if self.tiles.is_none() {
             self.tiles = Some(load_texture("./assets/tiles_v2.png").await.unwrap());
         } else if self.human_footsteps_sound.is_none() {
@@ -145,8 +145,9 @@ impl Assets {
     }
     pub async fn playing_assets_loaded(&self) -> bool {
         let ressources = [
-            self.human.is_some(),
-            self.zombie.is_some(),
+            //self.human.is_some(),
+            //self.zombie.is_some(),
+            self.characters.is_some(),
             self.tiles.is_some(),
             self.zombie_walking_sound.is_some(),
             self.human_footsteps_sound.is_some(),
@@ -220,8 +221,9 @@ impl Assets {
 
         self.human_footsteps_sound = None;
         self.zombie_groaning_sound = None;
-        self.human = None;
-        self.zombie = None;
+        //self.human = None;
+        //self.zombie = None;
+        self.characters = None;
         self.tiles = None;
     }
 
