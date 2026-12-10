@@ -744,6 +744,35 @@ fn draw_playing(game: &Game, assets: &Assets) {
                     );
                 }
             }
+            
+            // E10 : traces de pas des zombies, de plus en plus transparentes
+            if let Some(footprint) = &assets.footprint {
+                let maintenant = get_time();
+
+        
+
+                for ((x, y), heure) in &game.footprints {
+                    let luminosite = calculer_luminosite(game, board, *x, *y);
+
+                    if luminosite == 0.0 {
+                        continue;
+                    }
+
+                    let age = (maintenant - heure) as f32;
+                    let opacite = 1.0 - age / 5.0;
+
+                    draw_texture_ex(
+                        footprint,
+                        *x as f32 * tile_size,
+                        *y as f32 * tile_size,
+                        Color::new(luminosite, luminosite, luminosite, opacite),
+                        DrawTextureParams {
+                            dest_size: Some(vec2(tile_size, tile_size)),
+                            ..Default::default()
+                        },
+                    );
+                }
+            }
 
             let player_tile = (
                 game.position[0].round() as usize,

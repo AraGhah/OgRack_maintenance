@@ -113,6 +113,8 @@ pub struct Game {
     pub other_player_zombie_states: HashMap<String, bool>,
     // M7 : direction vers laquelle regarde chaque autre joueur
     pub other_player_directions: HashMap<String, (i32, i32)>,
+    // E10 : traces de pas des zombies 
+    pub footprints: Vec<((usize, usize), f64)>,
     pub last_sent_position: Option<(usize, usize)>,
     pub last_sent_zombie_state: Option<bool>,
 
@@ -240,6 +242,7 @@ impl Game {
             other_players: HashMap::new(),
             other_player_zombie_states: HashMap::new(),
             other_player_directions: HashMap::new(), //M7
+            footprints: Vec::new(),
             last_sent_position: None,
             last_sent_zombie_state: None,
             client: None,
@@ -315,7 +318,7 @@ impl Game {
         !self.is_zombie && self.batterie > 0.0 && self.glitch_kind != Some(GlitchKind::Coupure)
     }
     
-    /// D1 : compte les humains et les zombies de la partie (moi compris)
+    /// D1 : compte les humains et les zombies 
     pub fn compter_humains_zombies(&self) -> (usize, usize) {
         let mut zombies = 0;
 
