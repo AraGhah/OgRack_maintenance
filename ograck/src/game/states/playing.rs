@@ -89,6 +89,10 @@ pub fn update(game: &mut Game, input: &Input) {
                             if (dx, dy) != (0, 0) {
                                 game.other_player_directions.insert(id.clone(), (dx, dy));
                             }
+                            let est_zombie = game.other_player_zombie_states.get(&id) == Some(&true);
+                            if est_zombie && (dx, dy) != (0, 0) {
+                                game.footprints.push(((*ancien_x, *ancien_y), get_time()));
+                            }
                         }
                         game.other_players.insert(id, (x, y));
                     }
@@ -328,6 +332,10 @@ pub fn update(game: &mut Game, input: &Input) {
             }
         }
     }
+
+    // E10 : les traces de moins de 5 secondes
+    let maintenant = get_time();
+    game.footprints.retain(|(_, heure)| maintenant - heure < 5.0);
 
     // les minuteurs des glitches avancent seulement pour un humain en jeu
     if game.board.is_some() && !game.is_zombie {

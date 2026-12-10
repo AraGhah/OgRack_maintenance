@@ -13,6 +13,7 @@ pub struct Assets {
     //pub human: Option<Texture2D>,
     //pub zombie: Option<Texture2D>,
     pub characters: Option<Texture2D>, // M7 : planche avec les 8 directions des personnages
+    pub footprint: Option<Texture2D>, // E10 : traces de pas des zombies
     pub tiles: Option<Texture2D>,
     pub human_footsteps_sound: Option<Sound>,
     pub zombie_groaning_sound: Option<Sound>,
@@ -50,6 +51,7 @@ impl Assets {
             //human: None,
             //zombie: None,
             characters: None,
+            footprint: None,
             tiles: None,
             human_footsteps_sound: None,
             zombie_groaning_sound: None,
@@ -139,6 +141,8 @@ impl Assets {
             );
         } else if self.radar_beep.is_none() {
             self.radar_beep = Some(load_sound("./assets/radar_beep.wav").await.unwrap());
+        }else if self.footprint.is_none() {
+            self.footprint = Some(load_texture("./assets/footprint.png").await.unwrap());
         }
 
         self.playing_assets_loaded().await
@@ -148,6 +152,7 @@ impl Assets {
             //self.human.is_some(),
             //self.zombie.is_some(),
             self.characters.is_some(),
+            self.footprint.is_some(),
             self.tiles.is_some(),
             self.zombie_walking_sound.is_some(),
             self.human_footsteps_sound.is_some(),
@@ -224,6 +229,7 @@ impl Assets {
         //self.human = None;
         //self.zombie = None;
         self.characters = None;
+        self.footprint = None;
         self.tiles = None;
     }
 
