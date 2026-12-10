@@ -707,8 +707,7 @@ fn calculer_facteur_glitch(kind: Option<GlitchKind>, remaining: f32, duration: f
 fn draw_playing(game: &Game, assets: &Assets) {
     let tile_size = crate::game::TILE_SIZE as f32;
 
-    if let (Some(tiles), Some(human), Some(zombie)) = (&assets.tiles, &assets.human, &assets.zombie)
-    {
+    if let (Some(tiles), Some(characters)) = (&assets.tiles, &assets.characters)  {   
         if let Some(board) = &game.board {
             for y in 0..board.height {
                 for x in 0..board.width {
@@ -791,13 +790,13 @@ fn draw_playing(game: &Game, assets: &Assets) {
                 }
             } //ce termine ici 
             if board.is_empty_tile(player_tile.0, player_tile.1) {
-                let texture = if game.is_zombie { zombie } else { human };
-
-                draw_tile(
-                    texture,
+                draw_character(
+                    characters,
                     (player_tile.0 * crate::game::TILE_SIZE) as f32,
                     (player_tile.1 * crate::game::TILE_SIZE) as f32,
                     WHITE,
+                    game.is_zombie,
+                    game.direction,
                 );
                 // Etiquette du joueur local et toujours en pleine couleur
                 let label = player_label(&game.my_id, player_tile, game.is_zombie, 1.0, assets);
@@ -814,26 +813,18 @@ fn draw_playing(game: &Game, assets: &Assets) {
                 if luminosite == 0.0 {
                     continue;
                 }
-                let texture = if game
-                    .other_player_zombie_states
-                    .get(id)
-                    .copied()
-                    .unwrap_or(false)
-                {
-                    zombie
-                } else {
-                    human
-                };
+                // Etiquette de ce joueur est aussi visible que son sprite
+                let is_zombie = game.other_player_zombie_states.get(id) == Some(&true);
+                let direction = game.other_player_directions.get(id).copied().unwrap_or((0, 0));
 
-                draw_tile(
-                    texture,
+                draw_character(
+                    characters,
                     *x as f32 * tile_size,
                     *y as f32 * tile_size,
                     Color::new(luminosite, luminosite, luminosite, 1.0),
+                    is_zombie,
+                    direction,
                 );
-
-                // Etiquette de ce joueur est aussi visible que son sprite
-                let is_zombie = game.other_player_zombie_states.get(id) == Some(&true);
                 labels.push(player_label(id, (*x, *y), is_zombie, luminosite, assets));
             }
             draw_player_labels(&labels, assets); // E12 apres tous les personnages
@@ -919,7 +910,50 @@ fn dessiner_balayage_radar(game: &Game) {
             draw_circle(centre_x as f32, centre_y as f32, 6.0, RED);
         }
     }
-} //se termine ici
+} 
+/// M7 : colonne de la planche selon la direction du regard
+fn colonne_direction(direction: (i32, i32)) -> f32 {
+    match direction {
+        (0, 1) => 0.0,   // bas
+        (1, 1) => 1.0,   // bas-droite
+        (1, 0) => 2.0,   // droite
+        (1, -1) => 3.0,  // haut-droite
+        (0, -1) => 4.0,  // haut
+        (-1, -1) => 5.0, // haut-gauche
+        (-1, 0) => 6.0,  // gauche
+        (-1, 1) => 7.0,  // bas-gauche
+        _ => 0.0,        // pas encore de direction : de face
+    }
+}
+
+/// M7 : dessine un personnage selon sa direction (ligne 0 = humain, ligne 2 = zombie)
+fn draw_character(
+    characters: &macroquad::texture::Texture2D,
+    x: f32,
+    y: f32,
+    color: Color,
+    is_zombie: bool,
+    direction: (i32, i32),
+) {
+    let tile_size = crate::game::TILE_SIZE as f32;
+    let ligne = if is_zombie { 2.0 } else { 0.0 };
+
+    draw_texture_ex(
+        characters,
+        x,
+        y,
+        color,
+        DrawTextureParams {
+            source: Some(Rect::new(colonne_direction(direction) * 16.0, ligne * 16.0, 16.0, 16.0)),
+            dest_size: Some(vec2(tile_size, tile_size)),
+            ..Default::default()
+        },
+    );
+}
+
+
+
+/*se termine ici
 fn draw_tile(texture: &macroquad::texture::Texture2D, x: f32, y: f32, color: Color) {
     let tile_size = crate::game::TILE_SIZE as f32;
 
@@ -933,7 +967,7 @@ fn draw_tile(texture: &macroquad::texture::Texture2D, x: f32, y: f32, color: Col
             ..Default::default()
         },
     );
-}
+}*/
 
 /// Etiquette a dessiner au-dessus d'un personnage
 struct PlayerLabel {

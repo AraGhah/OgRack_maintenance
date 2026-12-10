@@ -111,6 +111,8 @@ pub struct Game {
     pub movement_target: Option<(usize, usize)>,
     pub other_players: HashMap<String, (usize, usize)>,
     pub other_player_zombie_states: HashMap<String, bool>,
+    // M7 : direction vers laquelle regarde chaque autre joueur
+    pub other_player_directions: HashMap<String, (i32, i32)>,
     pub last_sent_position: Option<(usize, usize)>,
     pub last_sent_zombie_state: Option<bool>,
 
@@ -237,6 +239,7 @@ impl Game {
             movement_target: None,
             other_players: HashMap::new(),
             other_player_zombie_states: HashMap::new(),
+            other_player_directions: HashMap::new(), //M7
             last_sent_position: None,
             last_sent_zombie_state: None,
             client: None,
