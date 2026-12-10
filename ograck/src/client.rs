@@ -333,3 +333,24 @@ pub fn is_valid_ip_address(ip: &str) -> bool {
     let regex = Regex::new(r"^((25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])$").unwrap();
     regex.is_match(ip)
 }
+
+
+
+#[cfg(test)]
+mod tests_taghrid {
+    use super::*;
+
+    /// M1 : la regex accepte les adresses IPv4 valides
+    #[test]
+    fn m1_validation_adresse_ip() {
+        assert!(is_valid_ip_address("127.0.0.1"));
+        assert!(is_valid_ip_address("192.168.0.12"));
+        assert!(is_valid_ip_address("255.255.255.255"));
+
+        assert!(!is_valid_ip_address("300.1.1.1"));
+        assert!(!is_valid_ip_address("1.2.3"));
+        assert!(!is_valid_ip_address("1..2.3"));
+        assert!(!is_valid_ip_address("01.2.3.4"));
+        assert!(!is_valid_ip_address("abc.def.ghi.jkl"));
+    }
+}

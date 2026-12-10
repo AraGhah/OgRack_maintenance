@@ -518,3 +518,30 @@ mod tests_m2 {
         assert!(message.serialize().len() < 1400);
     }
 }
+
+
+#[cfg(test)]
+mod tests_taghrid {
+    use super::*;
+
+    #[test]
+    fn c4_identifiants_majuscules_minuscules() {
+        assert!(player_ids_equivalent("albator", "Albator"));
+        assert!(player_ids_equivalent("ALBATOR", "albator"));
+        assert!(!player_ids_equivalent("albator", "albert"));
+    }
+
+/// C8 : Vérifie la validation des identifiants avec accents
+#[test]
+fn c8_identifiant_avec_accents() {
+    assert!(is_valid_player_id("André"));
+    assert!(is_valid_player_id("Émilie"));
+    assert!(is_valid_player_id("François"));
+
+    assert!(!is_valid_player_id("André@"));
+    assert!(!is_valid_player_id(""));
+
+    assert!(is_valid_player_id(&"é".repeat(32)));
+    assert!(!is_valid_player_id(&"é".repeat(33)));
+}
+}
