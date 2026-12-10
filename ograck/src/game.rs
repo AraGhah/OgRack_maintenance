@@ -314,7 +314,30 @@ impl Game {
     pub fn est_lampe_active(&self) -> bool {
         !self.is_zombie && self.batterie > 0.0 && self.glitch_kind != Some(GlitchKind::Coupure)
     }
+    
+    /// D1 : compte les humains et les zombies de la partie (moi compris)
+    pub fn compter_humains_zombies(&self) -> (usize, usize) {
+        let mut zombies = 0;
+
+        if self.is_zombie {
+            zombies += 1;
+        }
+
+        for id in self.other_players.keys() {
+            if self.other_player_zombie_states.get(id) == Some(&true) {
+                zombies += 1;
+            }
+        }
+
+        let total = 1 + self.other_players.len();
+        let humains = total - zombies;
+
+        (humains, zombies)
+    }
+
+
 }
+
 
 /// Entrées présentement détectées
 #[derive(Default)]
