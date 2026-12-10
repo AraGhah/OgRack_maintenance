@@ -843,6 +843,21 @@ fn draw_playing(game: &Game, assets: &Assets) {
         18,
         WHITE,
     );
+    
+    // D1 : nombre d'humains et de zombies en haut à droite (ATH)
+    let (humains, zombies) = game.compter_humains_zombies();
+    let texte_d1 = format!("Humains : {}   Zombies : {}", humains, zombies);
+    let largeur_d1 = measure_text(&texte_d1, Some(&assets.comic_font), 18, 1.0).width;
+
+    draw_text_with_outline(
+        &texte_d1,
+        screen_width() - largeur_d1 - 20.0,
+        30.0,
+        &assets.comic_font,
+        18,
+        WHITE,
+    );
+
 
     if !game.is_zombie {
         let texte = format!("Batterie : {:.0}%", game.batterie);
